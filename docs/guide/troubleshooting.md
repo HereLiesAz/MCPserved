@@ -157,3 +157,12 @@ when reporting it. If the launcher itself reports only "Failed to launch JVM" be
 dialog, the JVM never started: check `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` and
 `JDK_JAVA_OPTIONS` (unrecognized options are ignored; invalid values for recognized ones,
 such as an oversized `-Xmx`, are not).
+
+## "Paired on-device app did not answer"
+
+With a pairing on file, the stdio server never falls back to raw adb. It starts and answers
+the host's handshake regardless, and picks its backend on the first request that needs the
+device. If the phone is asleep, off the network or not armed, the tool call fails with this
+message and the next call tries again. Arm the service on the phone, or confirm it is
+reachable over the LAN or `adb`. (Before this was lazy, the server exited at startup, which
+the Windows launcher reported only as "Failed to launch JVM".)
