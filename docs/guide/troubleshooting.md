@@ -148,3 +148,12 @@ no capture path at all through the app on this device shape.
 **Fix:** grant the prompt once, use `ui_tree` instead (preferred anyway), or
 use the **adb** backend, whose `screencap` works regardless of root. See
 [backends](backends.md).
+
+## Desktop app fails to start on Windows
+
+A launch failure is now shown in a dialog ("MCPserved failed to start") with the full
+stack trace, and appended to `%USERPROFILE%\.config\mcpserved\crash.log`. Send that text
+when reporting it. If the launcher itself reports only "Failed to launch JVM" before any
+dialog, the JVM never started: check `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` and
+`JDK_JAVA_OPTIONS` (unrecognized options are ignored; invalid values for recognized ones,
+such as an oversized `-Xmx`, are not).
