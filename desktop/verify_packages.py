@@ -79,6 +79,48 @@ def handshake(root, name):
     if ping != {"jsonrpc": "2.0", "id": 23, "result": {}}:
         raise RuntimeError(f"Invalid MCP ping response: {ping}")
     print(f"MCP stdio smoke passed: {launchers[0]}", flush=True)
+    paired_unreachable(launchers[0].resolve(), root)
+
+
+def paired_unreachable(launcher, root):
+    """A pairing with no reachable device must not kill the stdio server at startup.
+
+    Regression: the server once threw before reading stdin, which the console-less
+    Windows launcher reports only as "Failed to launch JVM". It must answer the
+    handshake and report the unreachable device as a tool error instead.
+    """
+    with tempfile.TemporaryDirectory(prefix="mcpserved-home-") as home:
+        config = Path(home) / ".config" / "mcpserved"
+        config.mkdir(parents=True)
+        (config / "pairing.json").write_text(json.dumps({
+            "deviceId": "installer-smoke",
+            "serverPrivateKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "devicePublicKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        }))
+        env = {key: value for key, value in os.environ.items()
+               if not key.upper().startswith("MCPSERVED_")}
+        env["MCPSERVED_MODE"] = "app"
+        env["JAVA_TOOL_OPTIONS"] = "-Duser.home=" + home
+        requests = (
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",'
+            '"capabilities":{},"clientInfo":{"name":"installer-smoke","version":"1"}}}\n'
+            '{"jsonrpc":"2.0","id":2,"method":"ping"}\n'
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"capabilities","arguments":{}}}\n'
+        )
+        result = subprocess.run(
+            [str(launcher), "stdio"], input=requests, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", env=env, cwd=root, timeout=120,
+        )
+    if result.returncode != 0:
+        raise RuntimeError(f"Paired launcher exited {result.returncode}: {result.stderr}")
+    responses = [json.loads(line) for line in result.stdout.splitlines()]
+    if [r.get("id") for r in responses] != [1, 2, 3]:
+        raise RuntimeError(f"Expected responses 1, 2, 3 with an unreachable device: {result.stdout!r}")
+    call = responses[2].get("result", {})
+    text = "".join(part.get("text", "") for part in call.get("content", []))
+    if call.get("isError") is not True or "did not answer" not in text:
+        raise RuntimeError(f"Unreachable device must be a tool error: {responses[2]}")
+    print("MCP paired-but-unreachable smoke passed", flush=True)
 
 
 def verify(root, version, product_version, mac_build_version):

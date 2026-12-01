@@ -190,22 +190,46 @@ object McpServer {
         }
     }
 
-    /** Runs the JSON-RPC stdio loop until stdin closes. */
+    /**
+     * Runs the JSON-RPC stdio loop until stdin closes.
+     *
+     * The backend is chosen on first use, never at startup. A paired phone that is
+     * asleep, off-network or not yet armed must not kill the process before it can
+     * answer `initialize`: the host would see a crashed server (on Windows, a bare
+     * "Failed to launch JVM" dialog) instead of the reason. The fail-closed rule is
+     * unchanged, since no raw-adb fallback is added; each request that needs the
+     * device reports the failure as an ordinary tool error, and the next request
+     * tries again.
+     */
     fun run() {
-        val link = chooseLink()
-        Runtime.getRuntime().addShutdownHook(Thread { runCatching { link.close() } })
+        var link: Link? = null
+        val linkLock = Any()
+        fun acquireLink(): Link = synchronized(linkLock) {
+            link ?: run {
+                val chosen = try {
+                    chooseLink()
+                } catch (e: Exception) {
+                    log("mcpserved: ${e.message}")
+                    throw e
+                }
+                link = chosen
+                log("mcpserved backend: ${chosen.label}")
+                chosen
+            }
+        }
+        Runtime.getRuntime().addShutdownHook(Thread { runCatching { link?.close() } })
 
         var tools: List<ToolDef>? = null
 
         fun resolveTools(): List<ToolDef> {
             tools?.let { return it }
-            val caps = link.send(buildJsonObject { put("op", JsonPrimitive("capabilities")) }, 15_000)
-            if (!caps.isOk()) {
-                // Device unreachable: advertise the unprivileged surface rather than
-                // nothing, so the model is told (by a tool that then fails) what went
-                // wrong instead of being handed an empty manifest.
-                return buildTools(Capabilities(emptyList(), root = false, shizuku = false, a11y = false))
-            }
+            val unreachable = buildTools(Capabilities(emptyList(), root = false, shizuku = false, a11y = false))
+            // Device unreachable: advertise the unprivileged surface rather than
+            // nothing, so the model is told (by a tool that then fails) what went
+            // wrong instead of being handed an empty manifest.
+            val active = try { acquireLink() } catch (_: Exception) { return unreachable }
+            val caps = active.send(buildJsonObject { put("op", JsonPrimitive("capabilities")) }, 15_000)
+            if (!caps.isOk()) return unreachable
             val capList = (caps["caps"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
             val resolved = buildTools(
                 Capabilities(
@@ -221,7 +245,7 @@ object McpServer {
 
         val reader = System.`in`.bufferedReader(Charsets.UTF_8)
         val out = System.out
-        log("mcpserved stdio server ready — backend: ${link.label}")
+        log("mcpserved stdio server ready — backend chosen on first request")
 
         while (true) {
             val line = reader.readLine() ?: break
@@ -247,7 +271,7 @@ object McpServer {
                 "tools/list" -> result(id, buildJsonObject {
                     put("tools", JsonArray(resolveTools().map { toolManifest(it) }))
                 })
-                "tools/call" -> result(id, callTool(params, ::resolveTools, link))
+                "tools/call" -> result(id, callTool(params, ::resolveTools, ::acquireLink))
                 else -> if (isNotification) null else errorResult(id, -32601, "method not found: $method")
             }
 
@@ -279,7 +303,7 @@ object McpServer {
         put("inputSchema", t.inputSchema)
     }
 
-    private fun callTool(params: JsonObject?, resolveTools: () -> List<ToolDef>, link: Link): JsonObject {
+    private fun callTool(params: JsonObject?, resolveTools: () -> List<ToolDef>, linkProvider: () -> Link): JsonObject {
         val name = params?.str("name")
         val args = (params?.get("arguments") as? JsonObject) ?: buildJsonObject { }
         val tool = resolveTools().firstOrNull { it.name == name }
@@ -289,7 +313,7 @@ object McpServer {
             }
 
         return try {
-            val text = tool.handler(args, link)
+            val text = tool.handler(args, linkProvider())
             // Device-level refusals arrive as ordinary text — outcomes the model
             // should reason about, not transport failures the host should hide.
             buildJsonObject { put("content", buildJsonArray { add(textContent(text)) }) }
