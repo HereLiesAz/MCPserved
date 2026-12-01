@@ -166,3 +166,14 @@ device. If the phone is asleep, off the network or not armed, the tool call fail
 message and the next call tries again. Arm the service on the phone, or confirm it is
 reachable over the LAN or `adb`. (Before this was lazy, the server exited at startup, which
 the Windows launcher reported only as "Failed to launch JVM".)
+
+## "Another version of this product is already installed" (Windows)
+
+Windows Installer refuses a package whose version is not newer than the installed one.
+Current builds add the CI run number to the installer's build field (`0.9.<build + run>`),
+so each build upgrades the previous one in place. Two cases still need a one-time
+uninstall (Settings → Apps → MCPserved → Uninstall; your pairing in
+`%USERPROFILE%\.config\mcpserved` is kept):
+
+- A copy installed before this change, built from the same baseline version.
+- A `1.8.x` copy from the old numbering, which outranks every `0.x` installer.
