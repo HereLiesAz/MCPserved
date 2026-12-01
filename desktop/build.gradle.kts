@@ -55,7 +55,15 @@ require(desktopVersionParts.size in 3..4 && desktopVersionParts.all { it.matches
 val desktopShortVersion = desktopVersionParts.take(3).joinToString(".")
 val desktopBuildNumber = desktopVersionParts.getOrNull(3)?.toInt()
     ?: desktopVersionParts[2].toInt()
-val windowsInstallerVersion = "${desktopVersionParts[0]}.${desktopVersionParts[1]}.$desktopBuildNumber"
+// Windows Installer identifies a product by ProductCode, which jpackage derives from the version.
+// Two different builds with the same version therefore collide ("Another version of this product
+// is already installed"), and a rebuild of the checked-in baseline repeats its version. The central
+// workflow's run number is monotonic, so adding it makes every CI build a strictly newer version
+// that upgrades the previous one in place. Local builds (no run number) keep the baseline.
+val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.takeIf { it > 0 } ?: 0
+val windowsBuildField = desktopBuildNumber + ciRunNumber
+require(windowsBuildField <= 65535) { "Windows Installer build field exceeds 65535: $windowsBuildField" }
+val windowsInstallerVersion = "${desktopVersionParts[0]}.${desktopVersionParts[1]}.$windowsBuildField"
 val macInstallerBuildVersion = "${maxOf(1, desktopBuildNumber)}.0.0"
 // jpackage validates --app-version as CFBundleVersion before using Compose's
 // generated Info.plist. The placeholder is macOS-only and never a release version.
