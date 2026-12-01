@@ -26,7 +26,7 @@ fun main(args: Array<String>) {
         "pair" -> cliPair()
         "install" -> cliInstall(args.drop(1))
         "--help", "-h", "help" -> printUsage()
-        null -> launchGui()
+        null -> CrashReport.guarded { launchGui() }
         else -> {
             System.err.println("unknown command: ${args.first()}")
             printUsage()
