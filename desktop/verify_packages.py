@@ -50,6 +50,9 @@ def handshake(root, name):
     env = {key: value for key, value in os.environ.items()
            if not key.upper().startswith("MCPSERVED_")}
     env["MCPSERVED_MODE"] = "adb"
+    # Regression: legacy flags inherited from the user's environment must not stop the
+    # packaged JVM from starting ("Failed to launch JVM" on Windows).
+    env["JAVA_TOOL_OPTIONS"] = "-XX:+UseConcMarkSweepGC -XX:MaxPermSize=256m"
     requests = (
         '{"jsonrpc":"2.0","id":17,"method":"initialize","params":'
         '{"protocolVersion":"2025-06-18","capabilities":{},'

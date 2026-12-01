@@ -70,6 +70,12 @@ compose.desktop {
     application {
         mainClass = "com.hereliesaz.mcpserved.desktop.MainKt"
 
+        // A user's JAVA_TOOL_OPTIONS / _JAVA_OPTIONS may carry flags this JVM no longer
+        // knows (CMS, MaxPermSize, ...). Unrecognized options then abort JVM creation, and
+        // the Windows launcher can only say "Failed to launch JVM". Ignore them instead.
+        // verify_packages.py exercises this with a hostile JAVA_TOOL_OPTIONS.
+        jvmArgs += "-XX:+IgnoreUnrecognizedVMOptions"
+
         nativeDistributions {
             // Deb + Rpm cover the common Linux packaging; Dmg and Msi are the
             // native installers macOS and Windows users expect. The matching CI
