@@ -100,6 +100,9 @@ def paired_unreachable(launcher, root):
         env = {key: value for key, value in os.environ.items()
                if not key.upper().startswith("MCPSERVED_")}
         env["MCPSERVED_MODE"] = "app"
+        # An explicit unreachable host takes the direct-probe path: same startup failure as an
+        # absent phone, but no mDNS browse, whose timing depends on the runner's network.
+        env["MCPSERVED_HOST"] = "127.0.0.1"
         env["JAVA_TOOL_OPTIONS"] = "-Duser.home=" + home
         requests = (
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",'
