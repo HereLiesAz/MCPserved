@@ -61,7 +61,15 @@ var currentVersionCode = versionProps.getProperty("versionBuild", "1").toInt()
 var currentPatch = if (isMinorBumped) 0 else versionProps.getProperty("versionPatch", "0").toInt()
 
 if (isBuilding) {
-    currentVersionCode++ // build never resets
+    // Published GitHub builds start from a fresh checkout. The workflow run number
+    // advances even when the checked-in baseline has not changed.
+    val publishRun = System.getenv("MCPSERVED_PUBLISH_RUN_NUMBER")?.let {
+        requireNotNull(it.toIntOrNull()?.takeIf { number -> number > 0 }) {
+            "MCPSERVED_PUBLISH_RUN_NUMBER must be a positive integer."
+        }
+    }
+    currentVersionCode = Math.addExact(currentVersionCode, publishRun ?: 1)
+    require(currentVersionCode in 1..2_100_000_000) { "Android versionCode is outside the supported range." }
     // A minor bump makes this build the new minor's .0; otherwise advance the patch.
     if (!isMinorBumped) currentPatch++
 
@@ -151,6 +159,10 @@ android {
                 !envKeyAlias.isNullOrEmpty() &&
                 !envKeyPassword.isNullOrEmpty()
         }
+
+    check(System.getenv("MCPSERVED_PUBLISH_RUN_NUMBER").isNullOrEmpty() || releaseKeystore != null) {
+        "Published GitHub APKs require the existing release signing keystore and credentials."
+    }
 
     signingConfigs {
         if (releaseKeystore != null) {

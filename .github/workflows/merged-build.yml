@@ -144,10 +144,14 @@ jobs:
       - name: Decode signing keystore
         env:
           KEYSTORE_RAW: ${{ secrets.KEYSTORE_RAW }}
+          MCPSERVED_PUBLISH_RUN_NUMBER: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_number || '' }}
         run: |
-          # Empty secret (e.g. on a fork without access) → skip; the debug build then signs with the
-          # default debug key rather than failing the whole CI run.
+          # Pull requests can use the local debug key. Published updates require the release key.
           if [ -z "$KEYSTORE_RAW" ]; then
+            if [ -n "$MCPSERVED_PUBLISH_RUN_NUMBER" ]; then
+              echo "::error::KEYSTORE_RAW is required for published Android updates."
+              exit 1
+            fi
             echo "::warning::KEYSTORE_RAW secret is empty — building with the default debug key."
             exit 0
           fi
@@ -185,8 +189,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Consumed by the signingConfigs.release block in app/build.gradle.kts. The debug build type
-          # uses this release config when the keystore is present (see app/build.gradle.kts), keeping
-          # the auto-published artifact's signature stable; absent it, the default debug key is used.
+          # requires the existing release config for main releases and permits debug signing in CI elsewhere.
+          MCPSERVED_PUBLISH_RUN_NUMBER: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_number || '' }}
           KEYSTORE_FILE: ${{ github.workspace }}/app/keystore.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}

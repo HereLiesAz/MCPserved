@@ -153,6 +153,24 @@ if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
     }
 }
 
+// Windows Installer must lay down all private application files on upgrade,
+// including unversioned JARs with identities shared by the preceding build.
+if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+    val configureMsi = layout.projectDirectory.file("configure_windows_msi.ps1")
+    val msiDirectory = layout.buildDirectory.dir("compose/binaries/main/msi")
+    tasks.matching { it.name == "packageMsi" }.configureEach {
+        inputs.file(configureMsi)
+        doLast {
+            val msi = msiDirectory.get().asFile.listFiles().orEmpty()
+                .single { it.isFile && it.extension.equals("msi", ignoreCase = true) && it.nameWithoutExtension.endsWith("-$windowsInstallerVersion") }
+            check(ProcessBuilder(
+                "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                "-File", configureMsi.asFile.absolutePath, "-Msi", msi.absolutePath,
+            ).inheritIO().start().waitFor() == 0) { "Failed to configure Windows Installer file replacement." }
+        }
+    }
+}
+
 // Exercise the actual installer payload on CI's native OS, not only JVM classes.
 // Keep local packaging independent of Python; developers can opt in after packaging.
 val smokeDesktopPackages = tasks.register<Exec>("smokeDesktopPackages") {

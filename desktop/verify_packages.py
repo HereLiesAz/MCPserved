@@ -169,6 +169,9 @@ def verify(root, version, product_version, mac_build_version):
                 run("hdiutil", "detach", str(mount))
         elif system == "Windows":
             msi = one_file(root, "msi", version)
+            run("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                "-File", str(Path(__file__).with_name("configure_windows_msi.ps1")),
+                "-Msi", str(msi), "-VerifyOnly")
             target = work / "admin"
             target.mkdir()
             log = work / "msi.log"
