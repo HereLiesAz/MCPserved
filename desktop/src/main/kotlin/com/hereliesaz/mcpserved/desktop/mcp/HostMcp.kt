@@ -58,6 +58,18 @@ object HostMcp {
         open(bind, port, keyStore, password, token, oauth).use { HostTunnel.run(bind, it.port(), oauth) }
     }
 
+    /** Start an isolated loopback TLS server for the GUI's ChatGPT connection. */
+    internal fun connectChatGpt(token: String, onReady: (String, Path) -> Unit) {
+        HostPrivilege.requireUnelevated()
+        val oauth = HostOAuth(token)
+        val address = HostLoopbackTls.ADDRESS
+        HostLoopbackTls.use { keyStore, password, ca ->
+            HostHttps(InetAddress.getByName(address), 0, keyStore, password, token, ::dispatch, oauth).use {
+                HostTunnel.run(address, it.port(), oauth, ca, onReady)
+            }
+        }
+    }
+
     /** Register the listener using the same settings as the foreground command. */
     internal fun installService() {
         HostPrivilege.requireUnelevated()

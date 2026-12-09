@@ -63,7 +63,12 @@ them in a mode-0600 file.
 
 ### Connect a private ChatGPT plugin
 
-With `cloudflared` installed, configure the same host settings and run
+With `cloudflared` installed, choose **This computer → Connect to ChatGPT**.
+MCPServed creates a temporary loopback certificate and copies the live connector
+URL before opening ChatGPT. Add it as a custom MCP server with OAuth and approve
+on MCPServed’s consent screen using the token shown in the desktop app.
+
+For terminal setup, configure the same host settings and run
 `mcpserved host tunnel`. Use a loopback bind and a certificate valid for that
 bind address. If the certificate issuer is private, set
 `MCPSERVED_HOST_TUNNEL_CA` to its PEM certificate bundle. The desktop server

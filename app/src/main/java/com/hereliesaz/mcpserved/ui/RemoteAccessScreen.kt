@@ -103,30 +103,13 @@ fun RemoteAccessScreen(vm: MainViewModel) {
     }
 
     pendingEnable?.let { action ->
-        AlertDialog(
-            onDismissRequest = { pendingEnable = null },
-            title = { Text("Remote access") },
-            text = {
-                Text(
-                    "This lets MCPserved be reached beyond the USB cable or Wi-Fi " +
-                        "network you're on right now — by listening on this phone's " +
-                        "own IPv6 address, by asking your router to open a port " +
-                        "automatically, by a relay you point it at, or by a private " +
-                        "mesh you join separately. None of these is on until you " +
-                        "confirm here, and all stay off unless you turn them on " +
-                        "explicitly below."
-                )
+        RemoteAccessDisclosureDialog(
+            onConfirm = {
+                vm.acceptRemoteAccessDisclosure()
+                pendingEnable = null
+                action()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.acceptRemoteAccessDisclosure()
-                    action()
-                    pendingEnable = null
-                }) { Text("I understand and agree") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingEnable = null }) { Text("Not now") }
-            }
+            onDismiss = { pendingEnable = null },
         )
     }
 
@@ -679,4 +662,23 @@ private fun copyToClipboard(context: android.content.Context, text: String) {
     val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
         as? android.content.ClipboardManager
     cm?.setPrimaryClip(android.content.ClipData.newPlainText("mcpserved", text))
+}
+
+/** Ask before a connection mode first makes this device reachable off-network. */
+@Composable
+internal fun RemoteAccessDisclosureDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Remote access") },
+        text = {
+            Text(
+                "Remote access makes MCPServed reachable outside your USB or Wi-Fi connection. " +
+                    "The mode you select may use a Cloudflare tunnel, IPv6, a router port mapping, " +
+                    "a relay, or a private mesh. Cloudflare can inspect traffic it terminates. " +
+                    "Remote access starts only when you choose a connection mode."
+            )
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("I understand and agree") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+    )
 }

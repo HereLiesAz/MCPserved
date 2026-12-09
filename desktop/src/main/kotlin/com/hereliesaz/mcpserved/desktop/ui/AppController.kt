@@ -26,10 +26,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import java.awt.Desktop
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.net.URI
 import java.nio.file.Path
 import java.security.SecureRandom
 import java.util.HexFormat
@@ -63,6 +68,8 @@ class AppController(private val scope: CoroutineScope) {
     var hostActive by mutableStateOf(false)
         private set
     var hostEndpoint by mutableStateOf<String?>(null)
+        private set
+    var chatGptTunnel by mutableStateOf(false)
         private set
     var hostError by mutableStateOf<String?>(null)
         private set
@@ -106,6 +113,48 @@ class AppController(private val scope: CoroutineScope) {
                 hostEndpoint = null
                 hostActive = false
             }
+        }
+    }
+
+    /** Start the TLS tunnel, then hand the connector URL to ChatGPT. */
+    fun startChatGpt() {
+        if (hostActive) return
+        hostActive = true
+        chatGptTunnel = true
+        hostError = null
+        val token = hostToken
+        hostJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                runInterruptible(Dispatchers.IO) {
+                    HostMcp.connectChatGpt(token) { endpoint, _ ->
+                        scope.launch {
+                            if (hostJob?.isActive == true) {
+                                hostEndpoint = endpoint
+                                openChatGpt()
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                hostError = e.message ?: "Could not start the ChatGPT tunnel."
+            } finally {
+                hostEndpoint = null
+                chatGptTunnel = false
+                hostActive = false
+            }
+        }
+    }
+
+    /** Copy only the connector URL and open ChatGPT's Plugins page. */
+    fun openChatGpt() {
+        val endpoint = hostEndpoint?.takeIf { chatGptTunnel } ?: return
+        try {
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(endpoint), null)
+            Desktop.getDesktop().browse(URI("https://chatgpt.com/plugins"))
+        } catch (_: Exception) {
+            hostError = "Open chatgpt.com/plugins and copy the MCP endpoint shown here."
         }
     }
 

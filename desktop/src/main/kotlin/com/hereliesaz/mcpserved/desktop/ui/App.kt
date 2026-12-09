@@ -153,6 +153,16 @@ private fun ComputerScreen(controller: AppController) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Heading("This computer", "Authenticated MCP clients can run commands as your signed-in user.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = controller::startChatGpt, enabled = editable) { Text("Connect to ChatGPT") }
+            OutlinedButton(onClick = controller::stopHost, enabled = !editable) { Text("Stop") }
+        }
+        if (controller.chatGptTunnel && controller.hostEndpoint != null) {
+            OutlinedButton(onClick = controller::openChatGpt) { Text("Copy URL and open ChatGPT") }
+            Text("In ChatGPT, add the copied URL as a custom MCP server and select OAuth.")
+        }
+        HorizontalDivider()
+        Text("Direct HTTPS")
         OutlinedTextField(
             controller.hostBind, { controller.hostBind = it },
             label = { Text("Bind address") }, enabled = editable, singleLine = true,
@@ -175,17 +185,17 @@ private fun ComputerScreen(controller: AppController) {
                 controller.startHost(password)
                 password = ""
             }, enabled = editable && controller.hostKeystore.isNotBlank()) { Text("Start HTTPS server") }
-            OutlinedButton(onClick = controller::stopHost, enabled = !editable) { Text("Stop") }
         }
         controller.hostError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         controller.hostEndpoint?.let { endpoint ->
             Text("MCP endpoint")
             SelectionContainer { Text(endpoint, fontFamily = FontFamily.Monospace) }
-            Text("Use the hostname covered by your certificate if it differs from the bind address.")
+            if (!controller.chatGptTunnel) Text("Use the hostname covered by your certificate if it differs from the bind address.")
         }
         if (!editable && controller.hostEndpoint == null) Text("Starting server…")
-        Text("Authorization header")
-        SelectionContainer { Text("Bearer ${controller.hostToken}", fontFamily = FontFamily.Monospace) }
+        Text(if (controller.chatGptTunnel) "Token for OAuth consent" else "Authorization header")
+        val credential = if (controller.chatGptTunnel) controller.hostToken else "Bearer ${controller.hostToken}"
+        SelectionContainer { Text(credential, fontFamily = FontFamily.Monospace) }
         OutlinedButton(onClick = controller::rotateHostToken, enabled = editable) { Text("Generate new token") }
     }
 }

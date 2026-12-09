@@ -21,12 +21,19 @@ internal object HostTunnel {
     private val quickUrl = Regex("""https://[a-z0-9-]+\.trycloudflare\.com(?=[\s|]|$)""")
 
     /** Run in the foreground so stopping the launcher also closes its public route. */
-    fun run(bind: String, port: Int, oauth: HostOAuth) {
+    fun run(
+        bind: String, port: Int, oauth: HostOAuth,
+        originCa: Path? = null,
+        onReady: (String, Path) -> Unit = { endpoint, archive ->
+            System.err.println("MCP endpoint: $endpoint")
+            System.err.println("Private ChatGPT plugin: $archive")
+        },
+    ) {
         val target = URI("https", null, bind, port, null, null, null)
         val binary = System.getenv("MCPSERVED_CLOUDFLARED")?.takeIf(String::isNotBlank) ?: "cloudflared"
         val args = mutableListOf(binary, "tunnel", "--url", target.toString(), "--no-tls-verify=false")
-        System.getenv("MCPSERVED_HOST_TUNNEL_CA")?.takeIf(String::isNotBlank)?.let {
-            val ca = Path.of(it).toAbsolutePath()
+        (originCa ?: System.getenv("MCPSERVED_HOST_TUNNEL_CA")?.takeIf(String::isNotBlank)?.let(Path::of))?.let {
+            val ca = it.toAbsolutePath()
             require(Files.isRegularFile(ca)) { "The tunnel origin CA must be a readable PEM file." }
             args += listOf("--origin-ca-pool", ca.toString())
         }
@@ -34,19 +41,23 @@ internal object HostTunnel {
         try {
             Files.writeString(config, "{}\n")
             args += listOf("--config", config.toString())
-            start(args, oauth)
+            start(args, oauth, onReady)
         } finally {
             Files.deleteIfExists(config)
         }
     }
 
-    private fun start(args: List<String>, oauth: HostOAuth) {
+    private fun start(args: List<String>, oauth: HostOAuth, onReady: (String, Path) -> Unit) {
         val builder = ProcessBuilder(args).redirectErrorStream(true)
         builder.environment().keys.removeIf {
             it.startsWith("MCPSERVED_HOST_", ignoreCase = true) ||
                 it.startsWith("TUNNEL_", ignoreCase = true) || it.equals("NO_TLS_VERIFY", ignoreCase = true)
         }
-        val process = builder.start()
+        val process = try {
+            builder.start()
+        } catch (e: java.io.IOException) {
+            throw IllegalStateException("Couldn’t start cloudflared. Install it or set MCPSERVED_CLOUDFLARED to its executable path.", e)
+        }
         val shutdown = Thread { process.destroyForcibly() }
         Runtime.getRuntime().addShutdownHook(shutdown)
         try {
@@ -66,8 +77,7 @@ internal object HostTunnel {
             val endpoint = "$origin/mcp"
             waitForDiscovery(origin, endpoint, process)
             val archive = exportPlugin(endpoint)
-            System.err.println("MCP endpoint: $endpoint")
-            System.err.println("Private ChatGPT plugin: $archive")
+            onReady(endpoint, archive)
             check(process.waitFor() == 0) { "The HTTPS tunnel stopped unexpectedly." }
         } finally {
             process.destroyForcibly()
