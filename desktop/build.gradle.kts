@@ -10,6 +10,7 @@ plugins {
 
 kotlin {
     jvmToolchain(21)
+    sourceSets.named("main") { kotlin.srcDir(rootProject.file("shared/oauth/src/main/kotlin")) }
 }
 
 dependencies {

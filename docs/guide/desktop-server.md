@@ -61,6 +61,21 @@ and stored credentials. Re-run install with updated settings to rotate the
 token. Windows protects stored settings with DPAPI. Linux and macOS store
 them in a mode-0600 file.
 
+### Connect a private ChatGPT plugin
+
+With `cloudflared` installed, configure the same host settings and run
+`mcpserved host tunnel`. Use a loopback bind and a certificate valid for that
+bind address. If the certificate issuer is private, set
+`MCPSERVED_HOST_TUNNEL_CA` to its PEM certificate bundle. The desktop server
+keeps TLS verification enabled on the origin connection.
+
+The command prints the live MCP endpoint and writes
+`~/.config/mcpserved/mcpserved-desktop-plugin.zip`. The archive contains the
+endpoint and plugin metadata. Enter the host token only on the OAuth consent
+page at the advertised origin. Keep the process running while using the plugin.
+A new Quick Tunnel has a different address, so its plugin must be updated.
+Plugin installation and OAuth consent take place in ChatGPT.
+
 ## Install and build
 
 From the repository:

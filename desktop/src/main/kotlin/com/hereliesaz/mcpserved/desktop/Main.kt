@@ -40,11 +40,12 @@ fun main(args: Array<String>) {
 private fun cliHost(rest: List<String>) {
     when (rest) {
         emptyList<String>() -> HostMcp.run()
+        listOf("tunnel") -> HostMcp.runTunnel()
         listOf("service", "install") -> HostMcp.installService()
         listOf("service", "run") -> HostMcp.runService()
         listOf("service", "status") -> println(ServiceInstaller.hostStatus())
         listOf("service", "uninstall") -> ServiceInstaller.uninstallHost()
-        else -> error("Usage: mcpserved host [service install|status|uninstall]")
+        else -> error("Usage: mcpserved host [tunnel|service install|status|uninstall]")
     }
 }
 
@@ -75,6 +76,7 @@ private fun printUsage() {
           mcpserved                  open the desktop app (pairing, discovery, host setup)
           mcpserved stdio            run as an MCP server over stdio (what AI hosts launch)
           mcpserved host             serve local machine tools over HTTPS
+          mcpserved host tunnel      run a temporary HTTPS tunnel with ChatGPT OAuth
           mcpserved host service install|status|uninstall  manage the per-user HTTPS service
           mcpserved service          run the always-on discovery daemon in the foreground
           mcpserved service install  register the daemon as a per-user OS service

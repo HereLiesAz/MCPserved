@@ -28,11 +28,13 @@ object HostMcp {
     )
 
     /** Start an authenticated TLS listener. The caller owns its lifetime. */
-    internal fun open(bind: String, port: Int, keyStore: Path, password: CharArray, token: String): HostHttps {
+    internal fun open(
+        bind: String, port: Int, keyStore: Path, password: CharArray, token: String, oauth: HostHttps.OAuth? = null,
+    ): HostHttps {
         try {
             HostPrivilege.requireUnelevated()
             require(port in 1..65535) { "Port must be between 1 and 65535." }
-            return HostHttps(InetAddress.getByName(bind), port, keyStore, password, token, ::dispatch)
+            return HostHttps(InetAddress.getByName(bind), port, keyStore, password, token, ::dispatch, oauth)
         } finally {
             password.fill('\u0000')
         }
@@ -41,6 +43,19 @@ object HostMcp {
     /** Start the HTTPS listener in the foreground until the launcher shuts down. */
     fun run() {
         run(environmentSettings())
+    }
+
+    /** Open an opt-in, temporary Cloudflare route for ChatGPT's OAuth flow. */
+    internal fun runTunnel() {
+        val settings = environmentSettings()
+        val bind = requireNotNull(settings.str("bind"))
+        require(InetAddress.getByName(bind).isLoopbackAddress) { "The Quick Tunnel requires a loopback bind." }
+        val port = requireNotNull(settings.str("port")).toInt()
+        val token = requireNotNull(settings.str("token"))
+        val oauth = HostOAuth(token)
+        val keyStore = Path.of(requireNotNull(settings.str("keystore")))
+        val password = requireNotNull(settings.str("password")).toCharArray()
+        open(bind, port, keyStore, password, token, oauth).use { HostTunnel.run(bind, it.port(), oauth) }
     }
 
     /** Register the listener using the same settings as the foreground command. */
