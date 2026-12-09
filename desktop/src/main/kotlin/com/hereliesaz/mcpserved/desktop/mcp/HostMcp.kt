@@ -26,16 +26,25 @@ object HostMcp {
         """{"type":"object","properties":{"command":{"type":"string","minLength":1},"cwd":{"type":"string"},"timeoutSeconds":{"type":"integer","minimum":1,"maximum":120}},"required":["command"],"additionalProperties":false}""",
     )
 
+    /** Start an authenticated TLS listener. The caller owns its lifetime. */
+    internal fun open(bind: String, port: Int, keyStore: Path, password: CharArray, token: String): HostHttps {
+        try {
+            HostPrivilege.requireUnelevated()
+            require(port in 1..65535) { "Port must be between 1 and 65535." }
+            return HostHttps(InetAddress.getByName(bind), port, keyStore, password, token, ::dispatch)
+        } finally {
+            password.fill('\u0000')
+        }
+    }
+
     /** Start the HTTPS listener in the foreground until the launcher shuts down. */
     fun run() {
-        HostPrivilege.requireUnelevated()
-        val address = InetAddress.getByName(System.getenv("MCPSERVED_HOST_BIND") ?: "127.0.0.1")
+        val bind = System.getenv("MCPSERVED_HOST_BIND") ?: "127.0.0.1"
         val port = (System.getenv("MCPSERVED_HOST_PORT") ?: "8792").toInt()
-        require(port in 1..65535) { "MCPSERVED_HOST_PORT must be between 1 and 65535." }
         val keyStore = Path.of(requiredEnv("MCPSERVED_HOST_KEYSTORE"))
         val token = requiredEnv("MCPSERVED_HOST_TOKEN")
         val password = requiredEnv("MCPSERVED_HOST_KEYSTORE_PASSWORD").toCharArray()
-        HostHttps(address, port, keyStore, password, token, ::dispatch).use { server ->
+        open(bind, port, keyStore, password, token).use { server ->
             val stop = CountDownLatch(1)
             val shutdown = Thread {
                 server.close()

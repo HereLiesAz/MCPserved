@@ -35,12 +35,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -51,10 +54,8 @@ import com.hereliesaz.mcpserved.desktop.hosts.Hosts
 /**
  * The desktop app window.
  *
- * Four screens: find the device on the LAN and check the connection, pair with
- * it, wire up the popular AI hosts in one click, and watch the log. Everything a
- * user needs to go from "installed" to "an AI can drive my phone" without opening
- * a terminal.
+ * Set up phone control, connect AI clients, run the computer’s own MCP server,
+ * and inspect activity.
  */
 fun launchGui() = application {
     val state = rememberWindowState(width = 1000.dp, height = 720.dp)
@@ -78,6 +79,7 @@ fun launchGui() = application {
                             Tab.Devices -> DevicesScreen(controller)
                             Tab.Pair -> PairScreen(controller)
                             Tab.Hosts -> HostsScreen(controller)
+                            Tab.Computer -> ComputerScreen(controller)
                             Tab.Log -> LogScreen(controller)
                         }
                     }
@@ -116,6 +118,12 @@ private fun Rail(controller: AppController) {
             label = { Text("AI Hosts") },
         )
         NavigationRailItem(
+            selected = controller.selectedTab == Tab.Computer,
+            onClick = { controller.selectedTab = Tab.Computer },
+            icon = { Text("▣") },
+            label = { Text("This computer") },
+        )
+        NavigationRailItem(
             selected = controller.selectedTab == Tab.Log,
             onClick = { controller.selectedTab = Tab.Log },
             icon = { Text("▤") },
@@ -133,6 +141,52 @@ private fun Heading(text: String, subtitle: String? = null) {
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun ComputerScreen(controller: AppController) {
+    var password by remember { mutableStateOf("") }
+    val editable = !controller.hostActive
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Heading("This computer", "Authenticated MCP clients can run commands as your signed-in user.")
+        OutlinedTextField(
+            controller.hostBind, { controller.hostBind = it },
+            label = { Text("Bind address") }, enabled = editable, singleLine = true,
+        )
+        OutlinedTextField(
+            controller.hostPort, { controller.hostPort = it },
+            label = { Text("Port") }, enabled = editable, singleLine = true,
+        )
+        OutlinedTextField(
+            controller.hostKeystore, { controller.hostKeystore = it }, Modifier.fillMaxWidth(),
+            label = { Text("PKCS#12 keystore path") }, enabled = editable, singleLine = true,
+        )
+        OutlinedTextField(
+            password, { password = it },
+            label = { Text("Keystore password") }, enabled = editable, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                controller.startHost(password)
+                password = ""
+            }, enabled = editable && controller.hostKeystore.isNotBlank()) { Text("Start HTTPS server") }
+            OutlinedButton(onClick = controller::stopHost, enabled = !editable) { Text("Stop") }
+        }
+        controller.hostError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        controller.hostEndpoint?.let { endpoint ->
+            Text("MCP endpoint")
+            SelectionContainer { Text(endpoint, fontFamily = FontFamily.Monospace) }
+            Text("Use the hostname covered by your certificate if it differs from the bind address.")
+        }
+        if (!editable && controller.hostEndpoint == null) Text("Starting server…")
+        Text("Authorization header")
+        SelectionContainer { Text("Bearer ${controller.hostToken}", fontFamily = FontFamily.Monospace) }
+        OutlinedButton(onClick = controller::rotateHostToken, enabled = editable) { Text("Generate new token") }
     }
 }
 

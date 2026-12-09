@@ -13,7 +13,11 @@ cheaper than a mistake of that shape.
 
 ## Serve the desktop computer over HTTPS
 
-Run `mcpserved host` from a regular signed-in session. It starts a separate
+Open **This computer** in the desktop app, enter a PKCS#12 keystore and its password,
+and select **Start HTTPS server**. The screen shows the endpoint and bearer token.
+Select **Stop** or close the app to close the listener.
+
+For a terminal session, run `mcpserved host` as the signed-in user. It starts a separate
 Streamable HTTP server for the computer running the app. It offers shell commands, directory listing, and bounded UTF-8 file reads with the
 process's existing OS permissions.
 An access denial is returned to the client. Startup requires verification that

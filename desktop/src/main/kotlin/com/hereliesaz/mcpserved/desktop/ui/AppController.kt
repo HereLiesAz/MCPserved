@@ -10,6 +10,7 @@ import com.hereliesaz.mcpserved.desktop.discovery.DesktopAdvertiser
 import com.hereliesaz.mcpserved.desktop.discovery.DeviceDiscovery
 import com.hereliesaz.mcpserved.desktop.discovery.DiscoveredDevice
 import com.hereliesaz.mcpserved.desktop.hosts.Hosts
+import com.hereliesaz.mcpserved.desktop.mcp.HostMcp
 import com.hereliesaz.mcpserved.desktop.mcp.McpServer
 import com.hereliesaz.mcpserved.desktop.net.AppLink
 import com.hereliesaz.mcpserved.desktop.net.Target
@@ -18,19 +19,27 @@ import com.hereliesaz.mcpserved.desktop.net.isOk
 import com.hereliesaz.mcpserved.desktop.pair.PairingFlow
 import com.hereliesaz.mcpserved.desktop.pair.PairingResponder
 import com.hereliesaz.mcpserved.desktop.service.ServiceInstaller
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import java.nio.file.Path
+import java.security.SecureRandom
+import java.util.HexFormat
 
 enum class Tab(val label: String) {
     Home("Set up"),
     Devices("Devices"),
     Pair("Pair"),
     Hosts("AI Hosts"),
+    Computer("This computer"),
     Log("Log"),
 }
 
@@ -45,6 +54,65 @@ enum class Tab(val label: String) {
 class AppController(private val scope: CoroutineScope) {
 
     var selectedTab by mutableStateOf(Tab.Home)
+
+    var hostBind by mutableStateOf("127.0.0.1")
+    var hostPort by mutableStateOf("8792")
+    var hostKeystore by mutableStateOf("")
+    var hostToken by mutableStateOf(newHostToken())
+        private set
+    var hostActive by mutableStateOf(false)
+        private set
+    var hostEndpoint by mutableStateOf<String?>(null)
+        private set
+    var hostError by mutableStateOf<String?>(null)
+        private set
+    private var hostJob: Job? = null
+
+    /** Rotate the credential for the next desktop listener session. */
+    fun rotateHostToken() {
+        if (!hostActive) hostToken = newHostToken()
+    }
+
+    private fun newHostToken(): String =
+        HexFormat.of().formatHex(ByteArray(32).also { SecureRandom().nextBytes(it) })
+
+    /** Start the host listener on the IO dispatcher and close it when stopped. */
+    fun startHost(password: String) {
+        if (hostActive) return
+        val bind = hostBind.trim()
+        val port = hostPort.toIntOrNull()
+        val keyStore = hostKeystore.trim()
+        val token = hostToken
+        hostError = null
+        if (bind.isEmpty() || port == null || port !in 1..65535 || keyStore.isEmpty()) {
+            hostError = "Enter a bind address, valid port, and PKCS#12 keystore path."
+            return
+        }
+        hostActive = true
+        hostJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                withContext(Dispatchers.IO) {
+                    HostMcp.open(bind, port, Path.of(keyStore), password.toCharArray(), token).use { server ->
+                        val urlHost = if (bind.contains(':') && !bind.startsWith('[')) "[$bind]" else bind
+                        onMain { hostEndpoint = "https://$urlHost:${server.port()}/mcp" }
+                        awaitCancellation()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                hostError = e.message ?: "Could not start the desktop server."
+            } finally {
+                hostEndpoint = null
+                hostActive = false
+            }
+        }
+    }
+
+    /** Stop accepting MCP requests and release the listener. */
+    fun stopHost() {
+        hostJob?.cancel()
+    }
 
     private val discovery = DeviceDiscovery()
     private val advertiser = DesktopAdvertiser().also { it.start() }
@@ -304,6 +372,7 @@ class AppController(private val scope: CoroutineScope) {
     }
 
     fun dispose() {
+        stopHost()
         discovery.stop()
         advertiser.stop()
         pairingResponder.stop()
