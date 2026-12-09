@@ -158,11 +158,13 @@ if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
 if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
     val configureMsi = layout.projectDirectory.file("configure_windows_msi.ps1")
     val msiDirectory = layout.buildDirectory.dir("compose/binaries/main/msi")
+    // Capture a plain value in the task action, rather than the Gradle script instance.
+    val msiVersionSuffix = "-$windowsInstallerVersion"
     tasks.matching { it.name == "packageMsi" }.configureEach {
         inputs.file(configureMsi)
         doLast {
             val msi = msiDirectory.get().asFile.listFiles().orEmpty()
-                .single { it.isFile && it.extension.equals("msi", ignoreCase = true) && it.nameWithoutExtension.endsWith("-$windowsInstallerVersion") }
+                .single { it.isFile && it.extension.equals("msi", ignoreCase = true) && it.nameWithoutExtension.endsWith(msiVersionSuffix) }
             check(ProcessBuilder(
                 "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                 "-File", configureMsi.asFile.absolutePath, "-Msi", msi.absolutePath,
