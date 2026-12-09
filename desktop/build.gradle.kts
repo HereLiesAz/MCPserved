@@ -97,7 +97,7 @@ compose.desktop {
             copyright = "© hereliesaz"
 
             // java.net.http: the opt-in relay path's WebSocket client (RelayFrameStream).
-            modules("java.naming", "java.management", "jdk.crypto.ec", "java.net.http")
+            modules("java.naming", "java.management", "jdk.crypto.ec", "java.net.http", "jdk.httpserver")
 
             // The launcher icon is derived from the Android app's, so the phone
             // and the desktop present the same mark. jpackage wants a different

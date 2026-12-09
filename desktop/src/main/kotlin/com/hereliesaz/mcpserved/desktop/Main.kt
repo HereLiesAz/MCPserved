@@ -1,6 +1,7 @@
 package com.hereliesaz.mcpserved.desktop
 
 import com.hereliesaz.mcpserved.desktop.hosts.Hosts
+import com.hereliesaz.mcpserved.desktop.mcp.HostMcp
 import com.hereliesaz.mcpserved.desktop.mcp.McpServer
 import com.hereliesaz.mcpserved.desktop.pair.PairingFlow
 import com.hereliesaz.mcpserved.desktop.service.ServiceDaemon
@@ -22,6 +23,7 @@ import com.hereliesaz.mcpserved.desktop.ui.launchGui
 fun main(args: Array<String>) {
     when (args.firstOrNull()?.lowercase()) {
         "stdio", "serve" -> McpServer.run()
+        "host" -> HostMcp.run()
         "service" -> cliService(args.drop(1))
         "pair" -> cliPair()
         "install" -> cliInstall(args.drop(1))
@@ -55,11 +57,12 @@ private fun cliService(rest: List<String>) {
 private fun printUsage() {
     println(
         """
-        MCPserved desktop — control an authorized Android device from an AI host.
+        MCPserved desktop — connect an AI host to this computer or an authorized Android device.
 
         Usage:
           mcpserved                  open the desktop app (pairing, discovery, host setup)
           mcpserved stdio            run as an MCP server over stdio (what AI hosts launch)
+          mcpserved host             serve local machine tools over HTTPS
           mcpserved service          run the always-on discovery daemon in the foreground
           mcpserved service install  register the daemon as a per-user OS service
           mcpserved service status   report whether the service is installed

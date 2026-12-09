@@ -11,6 +11,42 @@ cheaper than a mistake of that shape.
 - Requires Node `>= 20`.
 - Dependencies: `@modelcontextprotocol/sdk`, `qrcode-terminal`.
 
+## Serve the desktop computer over HTTPS
+
+Run `mcpserved host` from a regular signed-in session. It starts a separate
+Streamable HTTP server for the computer running the app. It offers shell commands, directory listing, and bounded UTF-8 file reads with the
+process's existing OS permissions.
+An access denial is returned to the client. Startup requires verification that
+the listener is running unelevated. On Windows it requires medium integrity,
+on Linux it checks the process user IDs and privilege capabilities, and on
+macOS it checks the real and effective user IDs. If the privilege check fails,
+the listener refuses to start.
+
+Every client with the bearer token can run commands with the listener's OS
+identity. Share the token only with clients you trust with your account. The
+shell uses Windows PowerShell on Windows and /bin/sh on macOS and Linux.
+Commands have no interactive terminal or standard input. Native approval
+dialogs can appear in the desktop session when the OS supports them. Existing
+OS policy determines whether an operation prompts, is already authorized, or
+fails. The shell combines stdout and stderr and reports its exit status,
+timeout, and whether output was truncated.
+
+Set these environment variables before launching:
+
+| Variable | Purpose |
+| --- | --- |
+| `MCPSERVED_HOST_KEYSTORE` | Path to a PKCS#12 keystore containing the server private key and certificate chain. |
+| `MCPSERVED_HOST_KEYSTORE_PASSWORD` | Keystore and private-key password. |
+| `MCPSERVED_HOST_TOKEN` | Bearer credential. Generate 32 random bytes with a cryptographic random source and encode as 64 hex characters. |
+| `MCPSERVED_HOST_BIND` | Defaults to `127.0.0.1`. Set a specific private interface address to allow LAN clients. |
+| `MCPSERVED_HOST_PORT` | Defaults to `8792`. |
+
+Connect the MCP client to `https://<certificate-hostname>:8792/mcp` and
+configure its `Authorization: Bearer <token>` header. Use a certificate whose
+subject alternative name matches the client URL and whose issuer the client
+trusts. Rotate the shared credential by restarting the launcher with a new
+token. Stop the foreground process to close the listener.
+
 ## Install and build
 
 From the repository:
