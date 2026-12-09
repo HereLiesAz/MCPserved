@@ -1,6 +1,7 @@
 package com.hereliesaz.mcpserved.desktop.mcp
 
 import com.hereliesaz.mcpserved.desktop.net.str
+import com.hereliesaz.mcpserved.desktop.service.ServiceInstaller
 import kotlinx.serialization.json.*
 import java.net.InetAddress
 import java.nio.file.Files
@@ -39,11 +40,39 @@ object HostMcp {
 
     /** Start the HTTPS listener in the foreground until the launcher shuts down. */
     fun run() {
-        val bind = System.getenv("MCPSERVED_HOST_BIND") ?: "127.0.0.1"
-        val port = (System.getenv("MCPSERVED_HOST_PORT") ?: "8792").toInt()
-        val keyStore = Path.of(requiredEnv("MCPSERVED_HOST_KEYSTORE"))
-        val token = requiredEnv("MCPSERVED_HOST_TOKEN")
-        val password = requiredEnv("MCPSERVED_HOST_KEYSTORE_PASSWORD").toCharArray()
+        run(environmentSettings())
+    }
+
+    /** Register the listener using the same settings as the foreground command. */
+    internal fun installService() {
+        HostPrivilege.requireUnelevated()
+        val settings = environmentSettings()
+        val address = InetAddress.getByName(requireNotNull(settings.str("bind")))
+        require(address.isLoopbackAddress || address.isSiteLocalAddress) { "Choose a loopback or private LAN address." }
+        require((settings.str("port")?.toIntOrNull() ?: 0) in 1..65535) { "Port must be between 1 and 65535." }
+        require(settings.str("token")?.matches(Regex("[a-fA-F0-9]{64}")) == true) {
+            "The bearer token must be 64 hexadecimal characters."
+        }
+        ServiceInstaller.installHost(settings.toString())
+    }
+
+    /** Run inside the native per-user service manager using persisted settings. */
+    internal fun runService() = run(Json.parseToJsonElement(ServiceInstaller.readHostConfig()).jsonObject)
+
+    private fun environmentSettings(): JsonObject = buildJsonObject {
+        put("bind", System.getenv("MCPSERVED_HOST_BIND") ?: "127.0.0.1")
+        put("port", System.getenv("MCPSERVED_HOST_PORT") ?: "8792")
+        put("keystore", Path.of(requiredEnv("MCPSERVED_HOST_KEYSTORE")).toAbsolutePath().toString())
+        put("token", requiredEnv("MCPSERVED_HOST_TOKEN"))
+        put("password", requiredEnv("MCPSERVED_HOST_KEYSTORE_PASSWORD"))
+    }
+
+    private fun run(settings: JsonObject) {
+        val bind = requireNotNull(settings.str("bind"))
+        val port = requireNotNull(settings.str("port")).toInt()
+        val keyStore = Path.of(requireNotNull(settings.str("keystore")))
+        val token = requireNotNull(settings.str("token"))
+        val password = requireNotNull(settings.str("password")).toCharArray()
         open(bind, port, keyStore, password, token).use { server ->
             val stop = CountDownLatch(1)
             val shutdown = Thread {

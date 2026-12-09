@@ -51,6 +51,16 @@ subject alternative name matches the client URL and whose issuer the client
 trusts. Rotate the shared credential by restarting the launcher with a new
 token. Stop the foreground process to close the listener.
 
+To keep it running independently of the window, set the same environment
+variables and run `mcpserved host service install` from the signed-in account.
+This registers a systemd user unit on Linux, a LaunchAgent on macOS, or a
+limited interactive scheduled task on Windows. It starts now and at sign-in.
+Use `mcpserved host service status` to check its native status and
+`mcpserved host service uninstall` to stop it and remove the registration
+and stored credentials. Re-run install with updated settings to rotate the
+token. Windows protects stored settings with DPAPI. Linux and macOS store
+them in a mode-0600 file.
+
 ## Install and build
 
 From the repository:
