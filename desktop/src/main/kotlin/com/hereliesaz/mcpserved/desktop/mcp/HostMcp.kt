@@ -67,13 +67,52 @@ object HostMcp {
     /** Start an isolated loopback TLS server for the GUI's ChatGPT connection. */
     internal fun connectChatGpt(token: String, access: HostAccess, onReady: (String, Path) -> Unit) {
         HostPrivilege.requireUnelevated()
+        withChatGptTunnel(token, { body -> dispatch(body, access) }, onReady = onReady)
+    }
+
+    /** Same listener, certificate, OAuth and tunnel path for production and the inert probe. */
+    private fun withChatGptTunnel(
+        token: String, handler: (String) -> String?, probe: ((String) -> Unit)? = null,
+        onReady: (String, Path) -> Unit = { _, _ -> },
+    ) {
         val oauth = HostOAuth(token)
         val address = HostLoopbackTls.ADDRESS
         HostLoopbackTls.use { keyStore, password, ca ->
-            HostHttps(InetAddress.getByName(address), 0, keyStore, password, token, { body -> dispatch(body, access) }, oauth).use {
-                HostTunnel.run(address, it.port(), oauth, ca, onReady)
+            HostHttps(InetAddress.getByName(address), 0, keyStore, password, token, handler, oauth).use {
+                HostTunnel.run(address, it.port(), oauth, ca, probe, onReady)
             }
         }
+    }
+
+    /**
+     * Native package live probe. No local host tool dispatcher is installed,
+     * so even an elevated CI runner exposes no machine authority. The random
+     * bearer is never printed and the ephemeral listener closes after the probe.
+     */
+    internal fun checkQuickTunnel() {
+        val token = java.util.HexFormat.of().formatHex(ByteArray(32).also(java.security.SecureRandom()::nextBytes))
+        val expected = """{"jsonrpc":"2.0","id":73,"result":{}}"""
+        val input = """{"jsonrpc":"2.0","id":73,"method":"ping"}"""
+        withChatGptTunnel(token, { body ->
+            if (body == input) expected else """{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"Probe only"}}"""
+        }, probe = { endpoint ->
+            java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(10)).build().use { client ->
+                    fun request(bearer: String?): java.net.http.HttpResponse<String> {
+                        val builder = java.net.http.HttpRequest.newBuilder(java.net.URI(endpoint))
+                            .timeout(java.time.Duration.ofSeconds(15)).header("Content-Type", "application/json")
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(input))
+                        if (bearer != null) builder.header("Authorization", "Bearer $bearer")
+                        return client.send(builder.build(), java.net.http.HttpResponse.BodyHandlers.ofString())
+                    }
+                    check(request(null).statusCode() == 401) { "Public tunnel failed the unauthenticated rejection check." }
+                    val result = request(token)
+                    check(result.statusCode() == 200 && result.body() == expected) {
+                        "Public tunnel failed authenticated MCP ping (HTTP ${result.statusCode()})."
+                    }
+                }
+        })
+        println("Quick Tunnel live smoke passed")
     }
 
     /** Register the listener using the same settings as the foreground command. */

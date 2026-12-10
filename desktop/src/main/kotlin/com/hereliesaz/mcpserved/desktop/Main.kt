@@ -43,11 +43,12 @@ private fun cliHost(rest: List<String>) {
         emptyList<String>() -> HostMcp.run()
         listOf("tunnel") -> HostMcp.runTunnel()
         listOf("tunnel", "check") -> println(HostTunnel.checkBundledBinary())
+        listOf("tunnel", "check-live") -> HostMcp.checkQuickTunnel()
         listOf("service", "install") -> HostMcp.installService()
         listOf("service", "run") -> HostMcp.runService()
         listOf("service", "status") -> println(ServiceInstaller.hostStatus())
         listOf("service", "uninstall") -> ServiceInstaller.uninstallHost()
-        else -> error("Usage: mcpserved host [tunnel [check]|service install|status|uninstall]")
+        else -> error("Usage: mcpserved host [tunnel [check|check-live]|service install|status|uninstall]")
     }
 }
 
@@ -80,6 +81,7 @@ private fun printUsage() {
           mcpserved host             serve local machine tools over HTTPS
           mcpserved host tunnel      run a temporary HTTPS tunnel with ChatGPT OAuth
           mcpserved host tunnel check  verify the installed tunnel helper without connecting
+          mcpserved host tunnel check-live  provision a temporary inert tunnel and verify HTTPS authentication
           mcpserved host service install|status|uninstall  manage the per-user HTTPS service
           mcpserved service          run the always-on discovery daemon in the foreground
           mcpserved service install  register the daemon as a per-user OS service

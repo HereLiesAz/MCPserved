@@ -43,3 +43,12 @@ The existing **This computer → Connect to ChatGPT** action uses that binary;
 `MCPSERVED_CLOUDFLARED` remains an explicit override. The helper is not downloaded
 at runtime, and automatic helper updates are disabled. Origin TLS verification
 and OAuth are unchanged. A successful version probe does not prove tunnel connectivity.
+
+The installed launcher also runs `host tunnel check-live` in native installer
+CI on Linux, macOS and Windows. It provisions an ephemeral Quick Tunnel to an
+inert loopback TLS listener (no desktop tools), verifies public OAuth discovery,
+HTTP 401 without a bearer and an authenticated MCP ping, then tears it down.
+A provisioning or connectivity failure fails packaging verification. The
+launcher isolates default named-tunnel configuration, retains bounded startup
+messages, excludes the provisioning API from URL detection and retries startup
+once before exposing an endpoint to the operator. TLS verification remains on.

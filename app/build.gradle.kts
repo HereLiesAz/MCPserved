@@ -35,6 +35,7 @@ android {
     sourceSets.named("main") {
         kotlin.srcDir(rootProject.file("shared/oauth/src/main/kotlin"))
         kotlin.srcDir(rootProject.file("shared/session/src/main/kotlin"))
+        kotlin.srcDir(rootProject.file("shared/tunnel/src/main/kotlin"))
     }
 
     defaultConfig {

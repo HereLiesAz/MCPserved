@@ -1,5 +1,6 @@
 package com.hereliesaz.mcpserved.desktop.mcp
 
+import com.hereliesaz.mcpserved.transport.QuickTunnelOutput
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,37 +14,48 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /** Owns one temporary Cloudflare route and exports its private-plugin descriptor. */
 internal object HostTunnel {
-    private val quickUrl = Regex("""https://[a-z0-9-]+\.trycloudflare\.com(?=[\s|]|$)""")
+    private class StartupFailure(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
 
     /** Run in the foreground so stopping the launcher also closes its public route. */
     fun run(
         bind: String, port: Int, oauth: HostOAuth,
         originCa: Path? = null,
+        probe: ((String) -> Unit)? = null,
         onReady: (String, Path) -> Unit = { endpoint, archive ->
             System.err.println("MCP endpoint: $endpoint")
             System.err.println("Private ChatGPT plugin: $archive")
         },
     ) = withCloudflaredBinary { binary ->
         val target = URI("https", null, bind, port, null, null, null)
-        val args = mutableListOf(binary, "tunnel", "--no-autoupdate", "--url", target.toString(), "--no-tls-verify=false")
+        // The pinned CLI treats --config= as no config file. Do not read a
+        // user's default named-tunnel YAML. Keep origin verification enabled.
+        val args = mutableListOf(binary, "tunnel", "--config=", "--no-autoupdate",
+            "--loglevel", "info", "--output", "json", "--url", target.toString(), "--no-tls-verify=false")
         (originCa ?: System.getenv("MCPSERVED_HOST_TUNNEL_CA")?.takeIf(String::isNotBlank)?.let(Path::of))?.let {
             val ca = it.toAbsolutePath()
             require(Files.isRegularFile(ca)) { "The tunnel origin CA must be a readable PEM file." }
             args += listOf("--origin-ca-pool", ca.toString())
         }
-        val config = Files.createTempFile("mcpserved-quick-tunnel-", ".yaml")
         try {
-            Files.writeString(config, "{}\n")
-            args += listOf("--config", config.toString())
-            start(args, oauth, onReady)
-        } finally {
-            Files.deleteIfExists(config)
+            start(args, oauth, probe, onReady)
+        } catch (e: StartupFailure) {
+            // A short, bounded retry covers transient provisioning/edge failure.
+            // Never reconnect silently after a tunnel has been advertised to the user.
+            Thread.sleep(1_000)
+            try {
+                start(args, oauth, probe, onReady)
+            } catch (second: StartupFailure) {
+                second.addSuppressed(e)
+                throw second
+            }
         }
     }
 
@@ -95,11 +107,12 @@ internal object HostTunnel {
         }
     }
 
-    private fun start(args: List<String>, oauth: HostOAuth, onReady: (String, Path) -> Unit) {
+    private fun start(args: List<String>, oauth: HostOAuth, probe: ((String) -> Unit)?, onReady: (String, Path) -> Unit) {
         val builder = ProcessBuilder(args).redirectErrorStream(true)
         builder.environment().keys.removeIf {
             it.startsWith("MCPSERVED_HOST_", ignoreCase = true) ||
-                it.startsWith("TUNNEL_", ignoreCase = true) || it.equals("NO_TLS_VERIFY", ignoreCase = true)
+                it.startsWith("TUNNEL_", ignoreCase = true) || it.equals("NO_TLS_VERIFY", ignoreCase = true) ||
+                it.equals("NO_AUTOUPDATE", ignoreCase = true)
         }
         val process = try {
             builder.start()
@@ -108,27 +121,67 @@ internal object HostTunnel {
         }
         val shutdown = Thread { process.destroyForcibly() }
         Runtime.getRuntime().addShutdownHook(shutdown)
+        val output = ArrayDeque<String>()
+        fun diagnostic(): String = synchronized(output) {
+            if (output.isEmpty()) "" else "\ncloudflared output:\n" + output.joinToString("\n")
+        }
+        var origin: String? = null
         try {
             val advertised = CompletableFuture<String>()
-            Thread.startVirtualThread {
+            val reader = Thread.startVirtualThread {
                 try {
-                    process.inputStream.bufferedReader().useLines { lines ->
-                        lines.forEach { line -> quickUrl.find(line)?.value?.let(advertised::complete) }
+                    process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                        lines.forEach { line ->
+                            val message = runCatching {
+                                (Json.parseToJsonElement(line) as? JsonObject)?.get("message")
+                                    .let { (it as? JsonPrimitive)?.content }
+                            }.getOrNull() ?: line
+                            // Retain bounded human-readable messages, not structured fields
+                            // (which can include credentials), headers or debug output.
+                            synchronized(output) {
+                                if (output.size >= 8) output.removeFirst()
+                                output.addLast(message.take(300))
+                            }
+                            QuickTunnelOutput.originIn(message)?.let(advertised::complete)
+                        }
                     }
-                    advertised.completeExceptionally(IllegalStateException("cloudflared exited before reporting a Quick Tunnel URL."))
+                    val exit = process.waitFor()
+                    advertised.completeExceptionally(StartupFailure(
+                        "cloudflared exited ($exit) before reporting a Quick Tunnel URL." + diagnostic()))
                 } catch (e: Exception) {
-                    advertised.completeExceptionally(e)
+                    advertised.completeExceptionally(StartupFailure(
+                        "Could not read cloudflared startup output." + diagnostic(), e))
                 }
             }
-            val origin = advertised.get(45, TimeUnit.SECONDS)
-            oauth.enableOrigin(origin)
-            val endpoint = "$origin/mcp"
-            waitForDiscovery(origin, endpoint, process)
+            val readyOrigin = try {
+                advertised.get(45, TimeUnit.SECONDS)
+            } catch (e: ExecutionException) {
+                throw (e.cause as? StartupFailure ?: StartupFailure("Quick Tunnel startup failed." + diagnostic(), e))
+            } catch (e: TimeoutException) {
+                throw StartupFailure("cloudflared did not announce a Quick Tunnel URL within 45 seconds." + diagnostic(), e)
+            }
+            origin = readyOrigin
+            oauth.enableOrigin(readyOrigin)
+            val endpoint = "$readyOrigin/mcp"
+            try {
+                waitForDiscovery(readyOrigin, endpoint, process)
+            } catch (e: IllegalStateException) {
+                throw StartupFailure(e.message.orEmpty() + diagnostic(), e)
+            }
+            if (probe != null) {
+                probe(endpoint)
+                return
+            }
             val archive = exportPlugin(endpoint)
             onReady(endpoint, archive)
-            check(process.waitFor() == 0) { "The HTTPS tunnel stopped unexpectedly." }
+            val exit = process.waitFor()
+            reader.join(2_000)
+            check(exit == 0) { "The HTTPS tunnel stopped unexpectedly ($exit)." + diagnostic() }
         } finally {
             process.destroyForcibly()
+            origin?.let { runCatching { oauth.disableOrigin(it) } }
+            // Wait for native termination before removing staged executables.
+            runCatching { process.waitFor(5, TimeUnit.SECONDS) }
             runCatching { Runtime.getRuntime().removeShutdownHook(shutdown) }
         }
     }

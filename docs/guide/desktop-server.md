@@ -258,3 +258,9 @@ Local Gradle builds allocate once per invocation in the root project. The shared
 publisher keeps each patch's release and exact source tag, without deleting old
 installers or moving a legacy rolling release. Parallel platform jobs can add their
 own versioned assets to the same release.
+
+For a real connectivity diagnostic, `mcpserved host tunnel check-live` creates
+an ephemeral inert TLS listener and Quick Tunnel, verifies OAuth discovery,
+unauthenticated rejection and authenticated ping, then closes the tunnel.
+It does not grant access to desktop tools. A failed GUI connection includes
+bounded cloudflared startup output instead of only a Java exception.
