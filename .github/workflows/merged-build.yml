@@ -121,6 +121,23 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Allocate shared version
+        id: canonical
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: HereLiesAz/workflows/.github/actions/version-contract@547bbb3dba50a8f794234efd859df2f29f2dd83b
+        with:
+          target_repository: ${{ github.repository }}
+          target_sha: ${{ github.sha }}
+          target_ref_name: ${{ github.ref_name }}
+          target_ref_type: branch
+          trigger_id: ${{ github.sha }}
+          default_branch_only: "true"
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore immutable build source
+        if: steps.canonical.outputs.version != ''
+        run: git switch --detach "$GITHUB_SHA"
+
       # OpenCV (Java + native via Prefab) is a plain Maven Central dependency now — Gradle resolves
       # it during the build, so there is no library-fetch step here anymore.
 
@@ -188,6 +205,7 @@ jobs:
         id: gradle-build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MCPSERVED_CANONICAL_VERSION: ${{ steps.canonical.outputs.version }}
           # Consumed by the signingConfigs.release block in app/build.gradle.kts. The debug build type
           # requires the existing release config for main releases and permits debug signing in CI elsewhere.
           MCPSERVED_PUBLISH_RUN_NUMBER: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_number || '' }}
@@ -203,7 +221,9 @@ jobs:
           # job above already compiles/tests the playstore flavor for CI coverage, so
           # assembling a playstore APK in this job would just burn build time on an
           # artifact nothing downstream uses.
-          ./gradlew assembleGithubDebug --build-cache > build.log 2>&1
+          version_args=()
+          if [ -n "$MCPSERVED_CANONICAL_VERSION" ]; then version_args+=("-PmcpservedVersion=$MCPSERVED_CANONICAL_VERSION"); fi
+          ./gradlew assembleGithubDebug --build-cache "${version_args[@]}" > build.log 2>&1
 
           EXIT_CODE=$?
           echo "exit_code=$EXIT_CODE" >> $GITHUB_OUTPUT
@@ -246,28 +266,16 @@ jobs:
             }
 
       # ------------------------------------------------------------------
-      # RELEASE STEPS (Only run on a direct push to main — never on PRs or
-      # feature branches. Publishing the prerelease tag on every branch push
-      # force-updates the shared latest-debug tag and triggers flaky asset
-      # uploads; scoping to main keeps CI green on feature branches.)
+      # RELEASE STEPS: publish versioned assets only on main pushes.
       # ------------------------------------------------------------------
       - name: Prepare Release Variables
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: release_vars
         run: |
-          # version.properties is the SINGLE SOURCE OF TRUTH for the version. The gradle build already
-          # incremented versionBuild (the Android versionCode) and versionPatch and baked them into the
-          # artifact; read the SAME values here. NEVER derive the version from the git commit count —
-          # that scheme collides with versionBuild and causes Play "downgrade" versionCode rejections.
-          MAJOR=$(grep '^versionMajor=' version.properties | cut -d'=' -f2 | tr -d '\r ')
-          MINOR=$(grep '^versionMinor=' version.properties | cut -d'=' -f2 | tr -d '\r ')
-          PATCH=$(grep '^versionPatch=' version.properties | cut -d'=' -f2 | tr -d '\r ')
-          BUILD_NUMBER=$(grep '^versionBuild=' version.properties | cut -d'=' -f2 | tr -d '\r ')
+          set -euo pipefail
+          VERSION_NAME="${{ steps.canonical.outputs.version }}"
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
 
-          VERSION_NAME="$MAJOR.$MINOR.$PATCH.$BUILD_NUMBER"
-          
-          TAG_NAME="latest-debug-v${MAJOR}.${MINOR}"
-          
           # Dynamic App Name from settings.gradle
           if [ -f "settings.gradle.kts" ]; then
              APP_NAME=$(grep 'rootProject.name' settings.gradle.kts | sed -E "s/.*=.*[\"'](.*)[\"']/\1/")
@@ -281,7 +289,7 @@ jobs:
           # publish path (release-aab.yml → Play tracks) — putting its debug APK on a
           # GitHub release too was redundant: nobody sideloading from GitHub wants the
           # Shizuku-only build, and Play is the only real distribution channel for it.
-          GITHUB_APK_ORIGINAL=$(find app/build/outputs/apk/github/debug -name "*.apk" | head -n 1)
+          GITHUB_APK_ORIGINAL=$(find app/build/outputs/apk/github/debug -name "MCPserved-githubDebug-$VERSION_NAME.apk" -print -quit)
 
           if [ -z "$GITHUB_APK_ORIGINAL" ]; then
              echo "Error: expected a github flavor APK, found none"
@@ -293,61 +301,26 @@ jobs:
           # Rename for release
           mv "$GITHUB_APK_ORIGINAL" "$GITHUB_TARGET_NAME"
 
-          echo "TAG_NAME=$TAG_NAME" >> $GITHUB_ENV
-          echo "GITHUB_APK_FILE=$GITHUB_TARGET_NAME" >> $GITHUB_ENV
+          mkdir -p release-assets
+          mv "$GITHUB_TARGET_NAME" release-assets/
           
           # Package Build Tools (Optional)
           mkdir -p build_tools_package/tools build_tools_package/native
           [ -d "app/src/main/assets/tools" ] && cp -r app/src/main/assets/tools/* build_tools_package/tools/ || true
           [ -d "app/src/main/jniLibs/arm64-v8a" ] && cp -r app/src/main/jniLibs/arm64-v8a/* build_tools_package/native/ || true
-          cd build_tools_package && zip -r ../build-tools.zip . && cd ..
+          cd build_tools_package && zip -r "../release-assets/build-tools-$VERSION_NAME.zip" . && cd ..
 
-      - name: Publish Release
+      - name: Publish versioned Android release
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          # Force update tag to point to current commit
-          git tag -fa $TAG_NAME -m "Latest Debug Build"
-          git push origin $TAG_NAME --force
-
-          BUILD_TOOLS="build-tools.zip"
-
-          # Check if release exists
-          if gh release view $TAG_NAME > /dev/null 2>&1; then
-             echo "Updating existing release..."
-
-             # Every APK filename embeds the version (…-VERSION-github-debug.apk), and
-             # versionBuild auto-increments every single run — so --clobber (which only
-             # replaces an asset with an EXACT name match) never touched the previous
-             # build's APK at all. Every run left its predecessor behind: this release
-             # accumulated 18 versioned "-github-debug.apk" files before anyone noticed,
-             # with no obvious "latest" among them and a very real chance of someone
-             # grabbing a stale one — which Android then refuses to install over a newer
-             # copy already on the device (INSTALL_FAILED_VERSION_DOWNGRADE). A release
-             # titled "Latest Debug Build" should only ever have the latest build's APK
-             # on it, so delete every prior "*-github-debug.apk" asset before uploading
-             # the new one — matching the build-tools.zip cleanup already done here.
-             for old in $(gh release view "$TAG_NAME" --json assets --jq '.assets[].name' | grep -- '-github-debug\.apk$' || true); do
-               gh release delete-asset "$TAG_NAME" "$old" -y || true
-             done
-             gh release delete-asset "$TAG_NAME" "$BUILD_TOOLS" -y || true
-
-             gh release edit $TAG_NAME --prerelease \
-               --title "Latest Debug Build ($TAG_NAME)" \
-               --notes "Auto-build from commit $GITHUB_SHA" \
-               --target $GITHUB_SHA
-
-             gh release upload $TAG_NAME "$GITHUB_APK_FILE"
-             [ -f "$BUILD_TOOLS" ] && gh release upload $TAG_NAME "$BUILD_TOOLS"
-          else
-             echo "Creating new release..."
-             gh release create $TAG_NAME "$GITHUB_APK_FILE" --prerelease \
-               --title "Latest Debug Build ($TAG_NAME)" \
-               --notes "Auto-build from commit $GITHUB_SHA" \
-               --target $GITHUB_SHA
-             [ -f "$BUILD_TOOLS" ] && gh release upload $TAG_NAME "$BUILD_TOOLS"
-          fi
+        uses: HereLiesAz/workflows/.github/actions/patch-grouped-release@547bbb3dba50a8f794234efd859df2f29f2dd83b
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          target-repository: ${{ github.repository }}
+          target-sha: ${{ github.sha }}
+          build-version: ${{ steps.canonical.outputs.version }}
+          assets: "release-assets/*"
+          title-prefix: MCPserved
+          asset-name-mode: require-version
+          prerelease: "true"
+          make-latest: "false"
+          migrate-legacy-build-releases: "false"

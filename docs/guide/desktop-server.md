@@ -245,3 +245,16 @@ read-only; **Use connection for AI hosts** explicitly writes the selected
 transport to the supported AI host configuration files, including the relay room
 credential when applicable. Restart the AI host after updating its configuration.
 The local computer server is independent of these phone connection settings.
+
+## Version and release history
+
+Android and the desktop matrix consume a single canonical `MAJOR.MINOR.PATCH.BUILD`
+allocation per main source revision. PATCH and BUILD advance together; an explicit
+minor change resets PATCH to zero and leaves BUILD advancing. Android versionCode
+is BUILD, and Android versionName contains all four fields. Windows MSI encodes
+BUILD in its third numeric field; macOS keeps the patch in its short version and
+BUILD in its bundle build version. Native platform numeric limits still apply.
+Local Gradle builds allocate once per invocation in the root project. The shared
+publisher keeps each patch's release and exact source tag, without deleting old
+installers or moving a legacy rolling release. Parallel platform jobs can add their
+own versioned assets to the same release.

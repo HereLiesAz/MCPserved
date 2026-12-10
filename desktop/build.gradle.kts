@@ -1,5 +1,4 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-import java.util.Properties
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -36,37 +35,16 @@ dependencies {
 }
 
 /**
- * Public product version is MAJOR.MINOR.PATCH.BUILD, supplied by the central
- * desktop workflow. Local packaging reads the checked-in version baseline.
- * Native formats may restrict the number of components; never change the
- * public major version to satisfy an installer format.
+ * Public product version is MAJOR.MINOR.PATCH.BUILD, shared by every platform.
+ * Windows MSI has only three numeric fields; encode its lifetime build in the
+ * third field rather than adding a second, unrelated CI run counter.
  */
-val desktopVersionBaseline = Properties().apply {
-    rootProject.file("version.properties").inputStream().use(::load)
-}
-val desktopPackageVersion: String = (project.findProperty("desktopPackageVersion") as String?) ?:
-    listOf(
-        desktopVersionBaseline.getProperty("versionMajor"),
-        desktopVersionBaseline.getProperty("versionMinor"),
-        if (desktopVersionBaseline.getProperty("versionMinor") == desktopVersionBaseline.getProperty("versionMinorLast"))
-            desktopVersionBaseline.getProperty("versionPatch") else "0",
-        desktopVersionBaseline.getProperty("versionBuild"),
-    ).joinToString(".")
+val desktopPackageVersion = rootProject.extra["mcpservedResolvedVersion"] as String
 val desktopVersionParts = desktopPackageVersion.split(".")
-require(desktopVersionParts.size in 3..4 && desktopVersionParts.all { it.matches(Regex("0|[1-9][0-9]*")) }) {
-    "desktopPackageVersion must be MAJOR.MINOR.PATCH[.BUILD]"
-}
 val desktopShortVersion = desktopVersionParts.take(3).joinToString(".")
-val desktopBuildNumber = desktopVersionParts.getOrNull(3)?.toInt()
-    ?: desktopVersionParts[2].toInt()
-// Windows Installer identifies a product by ProductCode, which jpackage derives from the version.
-// Two different builds with the same version therefore collide ("Another version of this product
-// is already installed"), and a rebuild of the checked-in baseline repeats its version. The central
-// workflow's run number is monotonic, so adding it makes every CI build a strictly newer version
-// that upgrades the previous one in place. Local builds (no run number) keep the baseline.
-val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.takeIf { it > 0 } ?: 0
-val windowsBuildField = desktopBuildNumber + ciRunNumber
-require(windowsBuildField <= 65535) { "Windows Installer build field exceeds 65535: $windowsBuildField" }
+val desktopBuildNumber = desktopVersionParts[3].toInt()
+val windowsBuildField = desktopBuildNumber
+require(windowsBuildField in 1..65535) { "Windows Installer build field exceeds 65535: $windowsBuildField" }
 val windowsInstallerVersion = "${desktopVersionParts[0]}.${desktopVersionParts[1]}.$windowsBuildField"
 val macInstallerBuildVersion = "${maxOf(1, desktopBuildNumber)}.0.0"
 // jpackage validates --app-version as CFBundleVersion before using Compose's
