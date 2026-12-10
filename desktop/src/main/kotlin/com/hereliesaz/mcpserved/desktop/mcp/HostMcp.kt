@@ -1,5 +1,8 @@
 package com.hereliesaz.mcpserved.desktop.mcp
 
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import com.hereliesaz.mcpserved.desktop.net.str
 import com.hereliesaz.mcpserved.desktop.service.ServiceInstaller
 import kotlinx.serialization.json.*
@@ -96,21 +99,25 @@ object HostMcp {
         withChatGptTunnel(token, { body ->
             if (body == input) expected else """{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"Probe only"}}"""
         }, probe = { endpoint ->
-            java.net.http.HttpClient.newBuilder()
-                .connectTimeout(java.time.Duration.ofSeconds(10)).build().use { client ->
-                    fun request(bearer: String?): java.net.http.HttpResponse<String> {
-                        val builder = java.net.http.HttpRequest.newBuilder(java.net.URI(endpoint))
-                            .timeout(java.time.Duration.ofSeconds(15)).header("Content-Type", "application/json")
-                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(input))
-                        if (bearer != null) builder.header("Authorization", "Bearer $bearer")
-                        return client.send(builder.build(), java.net.http.HttpResponse.BodyHandlers.ofString())
-                    }
-                    check(request(null).statusCode() == 401) { "Public tunnel failed the unauthenticated rejection check." }
-                    val result = request(token)
-                    check(result.statusCode() == 200 && result.body() == expected) {
-                        "Public tunnel failed authenticated MCP ping (HTTP ${result.statusCode()})."
+            val client = HostTunnel.publicClient()
+            try {
+                fun request(bearer: String?): Pair<Int, String> {
+                    val builder = Request.Builder().url(endpoint)
+                        .post(input.toRequestBody("application/json".toMediaType()))
+                    if (bearer != null) builder.header("Authorization", "Bearer $bearer")
+                    return client.newCall(builder.build()).execute().use {
+                        it.code to it.peekBody(65536).string()
                     }
                 }
+                check(request(null).first == 401) { "Public tunnel failed the unauthenticated rejection check." }
+                val (status, body) = request(token)
+                check(status == 200 && body == expected) {
+                    "Public tunnel failed authenticated MCP ping (HTTP $status)."
+                }
+            } finally {
+                client.connectionPool.evictAll()
+                client.dispatcher.executorService.shutdown()
+            }
         })
         println("Quick Tunnel live smoke passed")
     }

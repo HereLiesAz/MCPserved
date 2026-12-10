@@ -24,6 +24,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.kotlinx.serialization.json)
+    // Public tunnel discovery and probes share Android's multi-address HTTPS transport.
+    implementation(libs.okhttp)
 
     // Shared with the Android side: X25519 / HKDF / ChaCha20-Poly1305 so the
     // sealed-frame wire format matches byte for byte.
