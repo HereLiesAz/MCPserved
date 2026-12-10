@@ -188,7 +188,8 @@ class AppController(private val scope: CoroutineScope) {
             }
             mapOf("MCPSERVED_MODE" to "app", "MCPSERVED_HOST" to host, "MCPSERVED_PORT" to port.toString())
         } else {
-            val url = URI(relayUrl.trim())
+            val url = runCatching { URI(relayUrl.trim()) }.getOrNull()
+                ?: error("Enter a secure relay URL (wss://…).")
             require(url.scheme == "wss" && url.host != null && url.userInfo == null && url.query == null && url.fragment == null) {
                 "Enter a secure relay URL (wss://…)."
             }

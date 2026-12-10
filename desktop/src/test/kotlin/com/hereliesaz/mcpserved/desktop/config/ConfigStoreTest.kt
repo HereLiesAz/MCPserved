@@ -1,5 +1,6 @@
 package com.hereliesaz.mcpserved.desktop.config
 
+import com.hereliesaz.mcpserved.desktop.mcp.McpServer
 import com.hereliesaz.mcpserved.desktop.net.AdbLink
 import com.hereliesaz.mcpserved.desktop.net.isOk
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,6 +29,18 @@ class ConfigStoreTest {
         } finally {
             dir.toFile().deleteRecursively()
         }
+    }
+
+    @Test
+    fun explicitTransportSelectionNeverSilentlyBecomesAdb() {
+        val badMode = assertThrows(IllegalStateException::class.java) {
+            McpServer.chooseLink(mapOf("MCPSERVED_MODE" to "tunnel"))
+        }
+        assertTrue(badMode.message.orEmpty().contains("is not supported"))
+        val conflictingHost = assertThrows(IllegalStateException::class.java) {
+            McpServer.chooseLink(mapOf("MCPSERVED_MODE" to "adb", "MCPSERVED_HOST" to "127.0.0.1"))
+        }
+        assertTrue(conflictingHost.message.orEmpty().contains("only used with MCPSERVED_MODE=app"))
     }
 
     @Test
