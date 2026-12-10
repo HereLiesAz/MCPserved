@@ -111,8 +111,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      issues: write
-      pull-requests: write
       checks: read
 
     steps:
@@ -229,41 +227,6 @@ jobs:
           echo "exit_code=$EXIT_CODE" >> $GITHUB_OUTPUT
           cat build.log
           exit $EXIT_CODE
-
-      # ------------------------------------------------------------------
-      # FAILURE HANDLING
-      # ------------------------------------------------------------------
-      - name: Report Failure to Jules
-        if: failure() && steps.gradle-build.outcome == 'failure'
-        uses: actions/github-script@v9
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const fs = require('fs');
-            let logTail = 'Log file not found.';
-            try { logTail = fs.readFileSync('build.log', 'utf8').slice(-4000); } catch (e) {}
-            
-            const assignee = 'gemini-code-assist';
-            
-            try {
-              await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title: `Build Failure on ${context.eventName === 'pull_request' ? 'PR #' + context.issue.number : context.ref}`,
-                body: `@${assignee} /jules debug this build error\n\n**Log:**\n\`\`\`\n${logTail}\n\`\`\``,
-                labels: ['jules', 'bug'],
-                assignees: [assignee]
-              });
-            } catch (error) {
-              console.log("Failed to create issue with assignee. Retrying without assignee.");
-              await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title: `Build Failure on ${context.eventName === 'pull_request' ? 'PR #' + context.issue.number : context.ref}`,
-                body: `@${assignee} /jules debug this build error\n\n**Log:**\n\`\`\`\n${logTail}\n\`\`\``,
-                labels: ['jules', 'bug']
-              });
-            }
 
       # ------------------------------------------------------------------
       # RELEASE STEPS: publish versioned assets only on main pushes.
