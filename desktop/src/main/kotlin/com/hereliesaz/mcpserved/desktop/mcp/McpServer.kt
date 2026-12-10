@@ -59,8 +59,8 @@ object McpServer {
      * `MCPSERVED_RELAY_URL` + `MCPSERVED_RELAY_ROOM` (the same room the device's
      * "Remote access" screen shows) rather than being inferred.
      */
-    fun chooseLink(): Link {
-        val mode = (System.getenv("MCPSERVED_MODE") ?: "auto").lowercase()
+    fun chooseLink(environment: Map<String, String> = System.getenv()): Link {
+        val mode = (environment["MCPSERVED_MODE"] ?: "auto").lowercase()
 
         // An unrecognised mode must not quietly behave like `auto`: `auto` can
         // end at AdbLink (device-wide shell, no grants), which is the opposite of
@@ -80,7 +80,7 @@ object McpServer {
             )
         }
 
-        val explicitHost = System.getenv("MCPSERVED_HOST")?.takeIf { it.isNotBlank() }
+        val explicitHost = environment["MCPSERVED_HOST"]?.takeIf { it.isNotBlank() }
         if (explicitHost != null && mode != "app") {
             error("MCPSERVED_HOST is only used with MCPSERVED_MODE=app (it is set, but mode is $mode).")
         }
@@ -88,9 +88,9 @@ object McpServer {
         if (mode == "relay") {
             val config = ConfigStore.tryLoadForBackend()
                 ?: error("MCPSERVED_MODE=relay, but no pairing was found. Pair the device first.")
-            val url = System.getenv("MCPSERVED_RELAY_URL")
+            val url = environment["MCPSERVED_RELAY_URL"]
                 ?: error("MCPSERVED_MODE=relay requires MCPSERVED_RELAY_URL.")
-            val room = System.getenv("MCPSERVED_RELAY_ROOM")
+            val room = environment["MCPSERVED_RELAY_ROOM"]
                 ?: error("MCPSERVED_MODE=relay requires MCPSERVED_RELAY_ROOM.")
             val relay = AppLink(config, Target.relay(url, room))
             if (!probe(relay)) {
@@ -103,7 +103,10 @@ object McpServer {
             return relay
         }
 
-        val config = if (mode == "adb") null else ConfigStore.tryLoadForBackend()
+        val config = if (mode == "adb") null else ConfigStore.tryLoadForBackend()?.let { config ->
+            val port = environment["MCPSERVED_PORT"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: ConfigStore.DEFAULT_PORT
+            config.copy(port = port)
+        }
 
         if (mode == "app" && config == null) {
             error("MCPSERVED_MODE=app, but no pairing was found. Pair the device first.")

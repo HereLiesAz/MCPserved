@@ -94,7 +94,6 @@ fun launchGui() = application {
                             Tab.Devices -> DevicesScreen(controller)
                             Tab.Pair -> PairScreen(controller)
                             Tab.Hosts -> HostsScreen(controller)
-                            Tab.Computer -> ComputerScreen(controller)
                             Tab.Log -> LogScreen(controller)
                         }
                     }
@@ -133,12 +132,6 @@ private fun Rail(controller: AppController) {
             label = { Text("AI Hosts") },
         )
         NavigationRailItem(
-            selected = controller.selectedTab == Tab.Computer,
-            onClick = { controller.selectedTab = Tab.Computer },
-            icon = { Text("▣") },
-            label = { Text("This computer") },
-        )
-        NavigationRailItem(
             selected = controller.selectedTab == Tab.Log,
             onClick = { controller.selectedTab = Tab.Log },
             icon = { Text("▤") },
@@ -160,11 +153,11 @@ private fun Heading(text: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun ComputerScreen(controller: AppController) {
+private fun ComputerSetup(controller: AppController) {
     var password by remember { mutableStateOf("") }
     val editable = !controller.hostActive
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Heading("This computer", "Authenticated MCP clients can run commands as your signed-in user.")
@@ -209,8 +202,10 @@ private fun ComputerScreen(controller: AppController) {
         }
         if (!editable && controller.hostEndpoint == null) Text("Starting server…")
         Text(if (controller.chatGptTunnel) "Token for OAuth consent" else "Authorization header")
+        var showCredential by remember { mutableStateOf(false) }
         val credential = if (controller.chatGptTunnel) controller.hostToken else "Bearer ${controller.hostToken}"
-        SelectionContainer { Text(credential, fontFamily = FontFamily.Monospace) }
+        OutlinedButton(onClick = { showCredential = !showCredential }) { Text(if (showCredential) "Hide token" else "Show token") }
+        if (showCredential) SelectionContainer { Text(credential, fontFamily = FontFamily.Monospace) }
         OutlinedButton(onClick = controller::rotateHostToken, enabled = editable) { Text("Generate new token") }
     }
 }
@@ -250,6 +245,35 @@ private fun DevicesScreen(controller: AppController) {
         }
 
         Spacer(Modifier.height(16.dp))
+        Text("Connection method", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Automatic", "Direct address", "Relay").forEach { method ->
+                if (controller.connectionMethod == method) {
+                    FilledTonalButton(onClick = {}, enabled = false) { Text(method) }
+                } else {
+                    OutlinedButton(onClick = { controller.connectionMethod = method }, enabled = !controller.busy) { Text(method) }
+                }
+            }
+        }
+        if (controller.connectionMethod == "Direct address") {
+            OutlinedTextField(controller.directHost, { controller.directHost = it },
+                label = { Text("Device host or IP (IPv4 / IPv6)") }, singleLine = true,
+                enabled = !controller.busy, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(controller.directPort, { controller.directPort = it },
+                label = { Text("Control port") }, singleLine = true, enabled = !controller.busy)
+        } else if (controller.connectionMethod == "Relay") {
+            OutlinedTextField(controller.relayUrl, { controller.relayUrl = it },
+                label = { Text("Relay URL (wss://…)") }, singleLine = true,
+                enabled = !controller.busy, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(controller.relayRoom, { controller.relayRoom = it },
+                label = { Text("Room token") }, singleLine = true,
+                enabled = !controller.busy, visualTransformation = PasswordVisualTransformation())
+        }
+        if (controller.connectionMethod != "Automatic") {
+            Text("Use the address or relay details configured on the paired phone. Test does not modify AI host settings.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(16.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { controller.testConnection() }, enabled = !controller.busy) {
@@ -262,6 +286,12 @@ private fun DevicesScreen(controller: AppController) {
             controller.backendLabel?.let {
                 Spacer(Modifier.width(12.dp))
                 Text("backend: $it", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        if (controller.connectionMethod != "Automatic") {
+            OutlinedButton(onClick = { controller.installAll() }, enabled = !controller.busy && controller.paired) {
+                Text("Use connection for AI hosts")
             }
         }
 
@@ -349,10 +379,14 @@ private fun HomeScreen(controller: AppController) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Heading(
             "Set up",
-            "One code, scanned once on your phone. Pairing and wiring your AI tools both happen from " +
-                "that — there is nothing else to do here.",
+            "Serve this computer or optionally pair an Android device.",
         )
 
+        ComputerSetup(controller)
+        Spacer(Modifier.height(24.dp))
+        HorizontalDivider()
+        Spacer(Modifier.height(16.dp))
+        Heading("Android device (optional)")
         if (!controller.paired) {
             Text(
                 "On the phone, open MCPserved → Desktop bridge → \"Scan the server's code\" and point it " +

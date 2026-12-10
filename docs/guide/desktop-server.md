@@ -13,7 +13,9 @@ cheaper than a mistake of that shape.
 
 ## Serve the desktop computer over HTTPS
 
-Open **This computer** in the desktop app, enter a PKCS#12 keystore and its password,
+Phone pairing is optional. The local computer's server setup is available even when no phone is paired or reachable.
+
+Open **Set up → This computer** in the desktop app, enter a PKCS#12 keystore and its password,
 and select **Start HTTPS server**. The screen shows the endpoint and bearer token.
 Select **Stop** or close the app to close the listener.
 
@@ -70,7 +72,7 @@ indicator is available. Choose **Quit** to stop the app.
 
 ### Connect a private ChatGPT plugin
 
-Choose **This computer → Connect to ChatGPT**. Native installers include a pinned,
+Choose **Set up → This computer → Connect to ChatGPT**. Native installers include a pinned,
 verified cloudflared executable; no separate installation is required.
 MCPServed creates a temporary loopback certificate and copies the live connector
 URL before opening ChatGPT. Add it as a custom MCP server with OAuth and approve
@@ -224,3 +226,13 @@ what the exchange does and does not establish.
   from a fresh salt, so there is nothing durable to store for them.
 - The stored config is kept under the home directory, not alongside the code, so
   a checkout never contains key material and a stray `git add` cannot publish it.
+
+## Explicit phone connections
+
+The existing **Devices** screen can test automatic discovery, a direct address
+(IPv4/IPv6 and control port), or a secure relay URL and room token. Direct and
+relay modes require a valid pairing and never fall back to raw adb. Testing is
+read-only; **Use connection for AI hosts** explicitly writes the selected
+transport to the supported AI host configuration files, including the relay room
+credential when applicable. Restart the AI host after updating its configuration.
+The local computer server is independent of these phone connection settings.
