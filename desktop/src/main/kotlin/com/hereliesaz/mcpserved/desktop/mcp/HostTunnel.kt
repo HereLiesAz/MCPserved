@@ -4,6 +4,8 @@ import com.hereliesaz.mcpserved.transport.QuickTunnelOutput
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.net.URI
 import java.net.ProxySelector
 import java.security.KeyStore
@@ -28,6 +30,23 @@ import java.util.zip.ZipOutputStream
 /** Owns one temporary Cloudflare route and exports its private-plugin descriptor. */
 internal object HostTunnel {
     private class StartupFailure(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
+
+    /**
+     * Use the project's OkHttp transport for public HTTPS. Unlike a single
+     * socket attempt, its route selector can retry other DNS addresses when
+     * the first address is unreachable (notably on dual-stack hosts).
+     * Default system TLS trust and hostname validation remain mandatory.
+     * Redirects are disabled so the authenticated probe cannot send a bearer
+     * to a different origin.
+     */
+    internal fun publicClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     /** Run in the foreground so stopping the launcher also closes its public route. */
     fun run(
@@ -172,12 +191,15 @@ internal object HostTunnel {
         val shutdown = Thread { process.destroyForcibly() }
         Runtime.getRuntime().addShutdownHook(shutdown)
         val output = ArrayDeque<String>()
+        val important = ArrayDeque<String>()
         fun diagnostic(): String = synchronized(output) {
-            if (output.isEmpty()) "" else "\ncloudflared output:\n" + output.joinToString("\n")
+            val lines = (important + output).distinct()
+            if (lines.isEmpty()) "" else "\ncloudflared output:\n" + lines.joinToString("\n")
         }
         var origin: String? = null
         try {
             val advertised = CompletableFuture<String>()
+            val registered = CompletableFuture<Unit>()
             val reader = Thread.startVirtualThread {
                 try {
                     process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
@@ -199,19 +221,35 @@ internal object HostTunnel {
                                 ).joinToString(" ")
                                 else -> ""
                             }
+                            val assigned = QuickTunnelOutput.assignedOriginIn(message)
+                            val connected = QuickTunnelOutput.isRegistered(message)
                             synchronized(output) {
+                                val summary = listOf(message, detail).filter(String::isNotBlank).joinToString(": ").take(350)
                                 if (output.size >= 12) output.removeFirst()
-                                output.addLast(listOf(message, detail).filter(String::isNotBlank).joinToString(": ").take(350))
+                                output.addLast(summary)
+                                // Keep assignment, registration and error messages even
+                                // when the asynchronous precheck table fills the tail.
+                                if (assigned != null || connected || field("level") in setOf("error", "fatal", "warn")) {
+                                    if (important.size >= 8) important.removeFirst()
+                                    // Only collect startup error details before registration;
+                                    // never dump structured request headers or credentials.
+                                    val error = if (!registered.isDone) field("error")?.take(250) else null
+                                    important.addLast(listOfNotNull(summary, error).joinToString(": ").take(600))
+                                }
                             }
-                            QuickTunnelOutput.originIn(message)?.let(advertised::complete)
+                            assigned?.let(advertised::complete)
+                            if (connected) registered.complete(Unit)
                         }
                     }
                     val exit = process.waitFor()
                     advertised.completeExceptionally(StartupFailure(
                         "cloudflared exited ($exit) before reporting a Quick Tunnel URL." + diagnostic()))
+                    registered.completeExceptionally(StartupFailure(
+                        "cloudflared exited ($exit) before registering its edge connection." + diagnostic()))
                 } catch (e: Exception) {
-                    advertised.completeExceptionally(StartupFailure(
-                        "Could not read cloudflared startup output." + diagnostic(), e))
+                    val failure = StartupFailure("Could not read cloudflared startup output." + diagnostic(), e)
+                    advertised.completeExceptionally(failure)
+                    registered.completeExceptionally(failure)
                 }
             }
             val readyOrigin = try {
@@ -220,6 +258,15 @@ internal object HostTunnel {
                 throw (e.cause as? StartupFailure ?: StartupFailure("Quick Tunnel startup failed." + diagnostic(), e))
             } catch (e: TimeoutException) {
                 throw StartupFailure("cloudflared did not announce a Quick Tunnel URL within 45 seconds." + diagnostic(), e)
+            }
+            // Assignment is not connectivity. Wait for the actual registered
+            // edge connection before doing any public DNS/HTTPS readiness probes.
+            try {
+                registered.get(60, TimeUnit.SECONDS)
+            } catch (e: ExecutionException) {
+                throw (e.cause as? StartupFailure ?: StartupFailure("Quick Tunnel edge registration failed." + diagnostic(), e))
+            } catch (e: TimeoutException) {
+                throw StartupFailure("Quick Tunnel was assigned but cloudflared did not register an edge connection within 60 seconds." + diagnostic(), e)
             }
             origin = readyOrigin
             oauth.enableOrigin(readyOrigin)
@@ -247,32 +294,40 @@ internal object HostTunnel {
         }
     }
 
+    /** Require public HTTPS discovery for this exact active origin, not merely an assigned URL. */
     private fun waitForDiscovery(origin: String, endpoint: String, process: Process) {
-        val request = HttpRequest.newBuilder(URI("$origin/.well-known/oauth-protected-resource/mcp"))
-            .timeout(Duration.ofSeconds(4)).GET().build()
+        val request = Request.Builder().url("$origin/.well-known/oauth-protected-resource/mcp").get().build()
         var lastFailure = "No public response received."
-        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build().use { client ->
+        val client = publicClient()
+        try {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
             while (process.isAlive && System.nanoTime() < deadline) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 try {
-                    val response = client.send(request, HttpResponse.BodyHandlers.ofString())
-                    if (response.statusCode() == 200) {
-                        val body = Json.parseToJsonElement(response.body()) as? JsonObject
-                        if ((body?.get("resource") as? JsonPrimitive)?.content == endpoint) return
-                        lastFailure = "Public OAuth discovery returned HTTP 200 but did not identify this MCP endpoint."
-                    } else {
-                        lastFailure = "Public OAuth discovery returned HTTP ${response.statusCode()}."
+                    client.newCall(request).execute().use { response ->
+                        if (response.code == 200) {
+                            val body = Json.parseToJsonElement(response.peekBody(65536).string()) as? JsonObject
+                            if ((body?.get("resource") as? JsonPrimitive)?.content == endpoint) return
+                            lastFailure = "Public OAuth discovery returned HTTP 200 but did not identify this MCP endpoint."
+                        } else {
+                            lastFailure = "Public OAuth discovery returned HTTP ${response.code}."
+                        }
                     }
                 } catch (e: java.io.IOException) {
-                    lastFailure = "Public HTTPS request failed: ${e.javaClass.simpleName}: ${e.message.orEmpty().take(200)}"
+                    lastFailure = "Public HTTPS request failed: " +
+                        generateSequence<Throwable>(e) { it.cause }.take(4)
+                            .joinToString(" / ") { "${it.javaClass.simpleName}: ${it.message.orEmpty().take(150)}" }
                 } catch (_: IllegalArgumentException) {
                     lastFailure = "Public OAuth discovery did not return valid JSON."
                 }
                 Thread.sleep(1_000)
             }
+        } finally {
+            client.connectionPool.evictAll()
+            client.dispatcher.executorService.shutdown()
         }
         val stopped = if (process.isAlive) "" else " cloudflared exited (${process.exitValue()})."
-        error("Quick Tunnel was assigned but public OAuth discovery never became reachable. $lastFailure$stopped")
+        error("Quick Tunnel registered but public OAuth discovery never became reachable. $lastFailure$stopped")
     }
 
     private fun exportPlugin(endpoint: String): Path {

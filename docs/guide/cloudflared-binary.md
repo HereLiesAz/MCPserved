@@ -53,7 +53,11 @@ launcher isolates default named-tunnel configuration, retains bounded startup
 messages, excludes the provisioning API from URL detection and validates the local
 HTTPS certificate and unauthenticated rejection using an isolated trust store.
 It tries automatic transport first and HTTP/2 over TCP on bounded retries with
-longer backoff for HTTP 429. Public readiness requires the exact OAuth discovery
-resource; diagnostics distinguish provisioning, local TLS and public HTTP failures.
+longer backoff for HTTP 429. The assigned URL is not readiness: desktop waits for cloudflared's actual edge
+registration before public HTTPS discovery. The public probe and authenticated
+ping share the project's OkHttp client, which retries alternate resolved addresses
+without disabling TLS or following redirects. Public readiness requires the exact
+OAuth discovery resource; diagnostics distinguish provisioning, registration,
+local TLS and public HTTP failures.
 TLS verification remains on. Each platform must pass its live test before its
 installer can be published; a failed platform does not hide the others.

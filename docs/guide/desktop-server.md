@@ -269,3 +269,9 @@ Quick Tunnel startup verifies the local TLS listener against its supplied PEM be
 contacting Cloudflare. It retries with TCP/HTTP2 when automatic transport fails,
 backs off on upstream throttling, and reports the last public discovery HTTP status
 or network error. No certificate checks or authentication checks are bypassed.
+
+Desktop Quick Tunnel readiness requires both the native helper's registered-edge
+notification and the exact public OAuth discovery resource. Public discovery and
+installer ping use the same multi-address HTTPS client, with normal certificate
+and hostname verification and redirects disabled. A failed registration remains
+a failed live test; URL assignment and connectivity prechecks alone are not success.
