@@ -104,6 +104,7 @@ compose.desktop {
             // and the desktop present the same mark. jpackage wants a different
             // container per OS: .png (Linux), .ico (Windows), .icns (macOS).
             linux {
+                shortcut = true
                 packageVersion = desktopPackageVersion
                 menuGroup = "Development"
                 iconFile.set(project.file("icons/icon.png"))
@@ -170,6 +171,22 @@ if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
                 "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                 "-File", configureMsi.asFile.absolutePath, "-Msi", msi.absolutePath,
             ).inheritIO().start().waitFor() == 0) { "Failed to configure Windows Installer file replacement." }
+        }
+    }
+}
+
+// jpackage's Linux launcher omits the X11 window class needed by the Ubuntu dock.
+if (System.getProperty("os.name") == "Linux") {
+    val configureDeb = layout.projectDirectory.file("configure_linux_deb.py").asFile
+    val packageRoot = layout.buildDirectory.dir("compose/binaries/main")
+    val installerVersion = desktopNativeVersion
+    tasks.matching { it.name == "packageDeb" }.configureEach {
+        inputs.file(configureDeb)
+        inputs.file(layout.projectDirectory.file("verify_packages.py"))
+        doLast {
+            check(ProcessBuilder(
+                "python3", configureDeb.absolutePath, packageRoot.get().asFile.absolutePath, installerVersion,
+            ).inheritIO().start().waitFor() == 0) { "Failed to configure Ubuntu desktop integration." }
         }
     }
 }

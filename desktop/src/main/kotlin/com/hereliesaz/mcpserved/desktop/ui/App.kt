@@ -58,9 +58,24 @@ import com.hereliesaz.mcpserved.desktop.hosts.Hosts
  * and inspect activity.
  */
 fun launchGui() = application {
+    var windowVisible by remember { mutableStateOf(true) }
+    var indicatorReady by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val indicator = LinuxPanelIndicator.start(
+            onReady = { indicatorReady = true },
+            onOpen = { windowVisible = true },
+            onQuit = ::exitApplication,
+            onClosed = {
+                indicatorReady = false
+                windowVisible = true
+            },
+        )
+        onDispose { indicator?.close() }
+    }
     val state = rememberWindowState(width = 1000.dp, height = 720.dp)
     Window(
-        onCloseRequest = ::exitApplication,
+        onCloseRequest = { if (indicatorReady) windowVisible = false else exitApplication() },
+        visible = windowVisible,
         title = "MCPserved",
         state = state,
         icon = painterResource("icon.png"),

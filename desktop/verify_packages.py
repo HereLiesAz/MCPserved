@@ -136,6 +136,13 @@ def verify(root, version, product_version, mac_build_version):
             deb_root = work / "deb"
             deb_root.mkdir()
             run("dpkg-deb", "-x", str(deb), str(deb_root))
+            matching_launchers = [
+                path for path in deb_root.rglob("*.desktop")
+                if path.name.casefold().endswith("mcpserved.desktop")
+                and "StartupWMClass=com-hereliesaz-mcpserved-desktop-MainKt" in path.read_text(encoding="utf-8").splitlines()
+            ]
+            if not matching_launchers:
+                raise RuntimeError("Ubuntu launcher lacks the MCPServed window class.")
             handshake(deb_root, "MCPserved")
 
             rpm = one_file(root, "rpm", version)

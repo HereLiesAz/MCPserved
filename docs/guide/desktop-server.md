@@ -61,6 +61,13 @@ and stored credentials. Re-run install with updated settings to rotate the
 token. Windows protects stored settings with DPAPI. Linux and macOS store
 them in a mode-0600 file.
 
+### Ubuntu desktop indicator
+
+The Ubuntu package uses the MCPServed icon in the app launcher and dock.
+When the Ubuntu AppIndicator extension is active, the top-bar icon offers
+**Open MCPServed** and **Quit**. Closing the window hides it while the
+indicator is available. Choose **Quit** to stop the app.
+
 ### Connect a private ChatGPT plugin
 
 With `cloudflared` installed, choose **This computer → Connect to ChatGPT**.
