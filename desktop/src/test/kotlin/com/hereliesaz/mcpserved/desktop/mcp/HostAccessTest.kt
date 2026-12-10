@@ -8,6 +8,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class HostAccessTest {
     private fun call(access: HostAccess, name: String, args: String = "{}"): JsonObject {
@@ -44,6 +47,39 @@ class HostAccessTest {
                 assertFalse(access.entries.value.toString().contains("independent fixture"))
             }
         } finally { Files.deleteIfExists(file) }
+    }
+
+    @Test fun revocationInterruptsAnAdmittedWorkerAndPreventsRenewal() {
+        HostAccess(setOf(HostAccess.Scope.OBSERVE)).use { access ->
+            access.begin(30)
+            val entered = CountDownLatch(1)
+            val finished = CountDownLatch(1)
+            val failure = AtomicReference<Throwable?>()
+            val thread = Thread {
+                try {
+                    access.execute("test_observe", HostAccess.Scope.OBSERVE) {
+                        entered.countDown()
+                        Thread.sleep(60_000)
+                        JsonObject(mapOf("isError" to JsonPrimitive(false)))
+                    }
+                } catch (e: Throwable) {
+                    failure.set(e)
+                } finally {
+                    finished.countDown()
+                }
+            }.apply { isDaemon = true }
+            thread.start()
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                access.revoke()
+                assertTrue(finished.await(5, TimeUnit.SECONDS))
+                assertTrue(failure.get() is InterruptedException)
+                assertNull(access.state.value)
+                assertTrue(denied(call(access, "session_begin")))
+            } finally {
+                thread.interrupt()
+            }
+        }
     }
 
     @Test fun expiredGrantsCannotBeRenewedByClient() {

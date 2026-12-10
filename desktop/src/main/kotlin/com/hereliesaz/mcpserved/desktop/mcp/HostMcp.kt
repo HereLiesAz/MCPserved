@@ -109,19 +109,19 @@ object HostMcp {
         val password = requireNotNull(settings.str("password")).toCharArray()
         HostAccess(HostAccess.parseScopes(settings.str("scopes"))).use { access ->
             open(bind, port, keyStore, password, token, access).use { server ->
-            val stop = CountDownLatch(1)
-            val shutdown = Thread {
-                access.revoke()
-                server.close()
-                stop.countDown()
-            }
-            Runtime.getRuntime().addShutdownHook(shutdown)
-            try {
-                System.err.println("MCPserved desktop HTTPS ready on port ${server.port()}, path /mcp")
-                stop.await()
-            } finally {
-                if (stop.count > 0) Runtime.getRuntime().removeShutdownHook(shutdown)
-            }
+                val stop = CountDownLatch(1)
+                val shutdown = Thread {
+                    access.revoke()
+                    server.close()
+                    stop.countDown()
+                }
+                Runtime.getRuntime().addShutdownHook(shutdown)
+                try {
+                    System.err.println("MCPserved desktop HTTPS ready on port ${server.port()}, path /mcp")
+                    stop.await()
+                } finally {
+                    if (stop.count > 0) Runtime.getRuntime().removeShutdownHook(shutdown)
+                }
             }
         }
     }
@@ -176,7 +176,7 @@ object HostMcp {
                 val name = params?.str("name")
                 if (name !in tools.keys) return response(id, "error", error(-32602, "Unknown tool"))
                 try {
-                    val supplied = params["arguments"]
+                    val supplied = params?.get("arguments")
                     require(supplied == null || supplied is JsonObject) { "Arguments must be an object." }
                     val args = supplied as? JsonObject
                     when (name) {
