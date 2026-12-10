@@ -75,6 +75,21 @@ val desktopNativeVersion = when {
     else -> desktopPackageVersion
 }
 
+// Stage a verified native helper in the installed app resources, not on the user's PATH.
+val cloudflaredResources = layout.buildDirectory.dir("generated/cloudflared")
+val prepareCloudflared = tasks.register<Exec>("prepareCloudflared") {
+    val script = layout.projectDirectory.file("prepare_cloudflared.py")
+    inputs.file(script)
+    inputs.property("os", System.getProperty("os.name"))
+    inputs.property("arch", System.getProperty("os.arch"))
+    outputs.dir(cloudflaredResources)
+    val python = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "python" else "python3"
+    commandLine(python, script.asFile.absolutePath, cloudflaredResources.get().asFile.absolutePath)
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach {
+    dependsOn(prepareCloudflared)
+}
+
 compose.desktop {
     application {
         mainClass = "com.hereliesaz.mcpserved.desktop.MainKt"
@@ -92,6 +107,7 @@ compose.desktop {
             // runs on.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "MCPserved"
+            appResourcesRootDir.set(cloudflaredResources)
             packageVersion = desktopShortVersion
             description = "Desktop MCP server for MCPserved — control an authorized Android device"
             vendor = "hereliesaz"

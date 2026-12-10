@@ -30,8 +30,8 @@ internal object HostTunnel {
         },
     ) {
         val target = URI("https", null, bind, port, null, null, null)
-        val binary = System.getenv("MCPSERVED_CLOUDFLARED")?.takeIf(String::isNotBlank) ?: "cloudflared"
-        val args = mutableListOf(binary, "tunnel", "--url", target.toString(), "--no-tls-verify=false")
+        val binary = cloudflaredBinary()
+        val args = mutableListOf(binary, "tunnel", "--no-autoupdate", "--url", target.toString(), "--no-tls-verify=false")
         (originCa ?: System.getenv("MCPSERVED_HOST_TUNNEL_CA")?.takeIf(String::isNotBlank)?.let(Path::of))?.let {
             val ca = it.toAbsolutePath()
             require(Files.isRegularFile(ca)) { "The tunnel origin CA must be a readable PEM file." }
@@ -47,6 +47,18 @@ internal object HostTunnel {
         }
     }
 
+    /** Prefer the packaged native helper; an explicit override remains available for development. */
+    private fun cloudflaredBinary(): String {
+        System.getenv("MCPSERVED_CLOUDFLARED")?.takeIf(String::isNotBlank)?.let { return it }
+        val filename = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true))
+            "cloudflared.exe" else "cloudflared"
+        val resources = System.getProperty("compose.application.resources.dir")?.takeIf(String::isNotBlank)
+            ?: return filename
+        val bundled = Path.of(resources).resolve(filename).toAbsolutePath()
+        check(Files.isRegularFile(bundled)) { "The installed MCPserved package is missing its bundled cloudflared. Reinstall the current release." }
+        return bundled.toString()
+    }
+
     private fun start(args: List<String>, oauth: HostOAuth, onReady: (String, Path) -> Unit) {
         val builder = ProcessBuilder(args).redirectErrorStream(true)
         builder.environment().keys.removeIf {
@@ -56,7 +68,7 @@ internal object HostTunnel {
         val process = try {
             builder.start()
         } catch (e: java.io.IOException) {
-            throw IllegalStateException("Couldn’t start cloudflared. Install it or set MCPSERVED_CLOUDFLARED to its executable path.", e)
+            throw IllegalStateException("Couldn’t start cloudflared. Reinstall MCPserved or set MCPSERVED_CLOUDFLARED to a working executable path.", e)
         }
         val shutdown = Thread { process.destroyForcibly() }
         Runtime.getRuntime().addShutdownHook(shutdown)

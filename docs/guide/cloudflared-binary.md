@@ -26,3 +26,15 @@ toolchain + independently checked SHA-256 provenance remains future work.
 The binary was previously exercised on Android to establish PIE startup;
 actual tunnel connectivity and DNS resolution must be checked on device.
 Do not infer either from an ELF header, a successful Gradle build, or these hashes.
+
+## Desktop installers
+
+Windows x64, Linux x64/ARM64, and macOS x64/ARM64 package Cloudflare's native
+2026.12.0 release executable and Apache license via `desktop/prepare_cloudflared.py`.
+The script pins the SHA-256 of each release asset from GitHub asset metadata,
+not the mutable latest URL, and verifies the license Git blob. The installer
+smoke test executes the bundled binary with `--version` without opening a tunnel.
+The existing **This computer → Connect to ChatGPT** action uses that binary;
+`MCPSERVED_CLOUDFLARED` remains an explicit override. The helper is not downloaded
+at runtime, and automatic helper updates are disabled. Origin TLS verification
+and OAuth are unchanged. A successful version probe does not prove tunnel connectivity.
