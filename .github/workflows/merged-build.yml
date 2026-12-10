@@ -312,7 +312,7 @@ jobs:
 
       - name: Publish versioned Android release
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: HereLiesAz/workflows/.github/actions/patch-grouped-release@547bbb3dba50a8f794234efd859df2f29f2dd83b
+        uses: HereLiesAz/workflows/.github/actions/patch-grouped-release@182c1c52f82f8f992a617c4bdf82a6a321f2f238
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           target-repository: ${{ github.repository }}
