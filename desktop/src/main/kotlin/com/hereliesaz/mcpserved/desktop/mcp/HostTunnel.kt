@@ -10,6 +10,7 @@ import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -28,9 +29,8 @@ internal object HostTunnel {
             System.err.println("MCP endpoint: $endpoint")
             System.err.println("Private ChatGPT plugin: $archive")
         },
-    ) {
+    ) = withCloudflaredBinary { binary ->
         val target = URI("https", null, bind, port, null, null, null)
-        val binary = cloudflaredBinary()
         val args = mutableListOf(binary, "tunnel", "--no-autoupdate", "--url", target.toString(), "--no-tls-verify=false")
         (originCa ?: System.getenv("MCPSERVED_HOST_TUNNEL_CA")?.takeIf(String::isNotBlank)?.let(Path::of))?.let {
             val ca = it.toAbsolutePath()
@@ -47,16 +47,52 @@ internal object HostTunnel {
         }
     }
 
-    /** Prefer the packaged native helper; an explicit override remains available for development. */
-    private fun cloudflaredBinary(): String {
-        System.getenv("MCPSERVED_CLOUDFLARED")?.takeIf(String::isNotBlank)?.let { return it }
-        val filename = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true))
-            "cloudflared.exe" else "cloudflared"
+    /**
+     * Resolve the installed helper without modifying the installation. Compose's
+     * jpackage resource copy drops POSIX execute bits; stage such a resource in a
+     * private, owner-only temporary directory for the lifetime of the invocation.
+     * Explicit overrides are honored outside the installed-helper diagnostic.
+     */
+    private fun <T> withCloudflaredBinary(requireBundled: Boolean = false, action: (String) -> T): T {
+        if (!requireBundled) {
+            System.getenv("MCPSERVED_CLOUDFLARED")?.takeIf(String::isNotBlank)?.let { return action(it) }
+        }
+        val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+        val filename = if (windows) "cloudflared.exe" else "cloudflared"
         val resources = System.getProperty("compose.application.resources.dir")?.takeIf(String::isNotBlank)
-            ?: return filename
+        if (resources == null) {
+            check(!requireBundled) { "No packaged application resources were provided." }
+            return action(filename)
+        }
         val bundled = Path.of(resources).resolve(filename).toAbsolutePath()
         check(Files.isRegularFile(bundled)) { "The installed MCPserved package is missing its bundled cloudflared. Reinstall the current release." }
-        return bundled.toString()
+        if (windows || Files.isExecutable(bundled)) return action(bundled.toString())
+
+        val ownerOnly = PosixFilePermissions.fromString("rwx------")
+        val directory = Files.createTempDirectory("mcpserved-cloudflared-", PosixFilePermissions.asFileAttribute(ownerOnly))
+        val binary = directory.resolve(filename)
+        try {
+            Files.copy(bundled, binary)
+            Files.setPosixFilePermissions(binary, ownerOnly)
+            check(Files.isExecutable(binary)) { "The temporary cloudflared executable cannot be run." }
+            return action(binary.toString())
+        } finally {
+            Files.deleteIfExists(binary)
+            Files.deleteIfExists(directory)
+        }
+    }
+
+    /** Verify the bundled helper through the same execution path as a tunnel, without network access. */
+    fun checkBundledBinary(): String = withCloudflaredBinary(requireBundled = true) { binary ->
+        val process = ProcessBuilder(binary, "--version").redirectErrorStream(true).start()
+        try {
+            check(process.waitFor(15, TimeUnit.SECONDS)) { "cloudflared version check timed out." }
+            val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+            check(process.exitValue() == 0 && output.isNotBlank()) { "cloudflared version check failed." }
+            output
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+        }
     }
 
     private fun start(args: List<String>, oauth: HostOAuth, onReady: (String, Path) -> Unit) {

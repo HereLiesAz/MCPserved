@@ -33,7 +33,12 @@ Windows x64, Linux x64/ARM64, and macOS x64/ARM64 package Cloudflare's native
 2026.12.0 release executable and Apache license via `desktop/prepare_cloudflared.py`.
 The script pins the SHA-256 of each release asset from GitHub asset metadata,
 not the mutable latest URL, and verifies the license Git blob. The installer
-smoke test executes the bundled binary with `--version` without opening a tunnel.
+smoke test runs `mcpserved host tunnel check`, which invokes the bundled binary
+with `--version` through the actual launcher without opening a tunnel.
+Compose may drop POSIX execute permissions when copying native resources. In
+that case the launcher stages the bundled bytes in a mode-0700 temporary
+directory, grants execution only to the current user, and deletes the copy
+when the invocation ends. It never changes the installed app or needs elevation.
 The existing **This computer → Connect to ChatGPT** action uses that binary;
 `MCPSERVED_CLOUDFLARED` remains an explicit override. The helper is not downloaded
 at runtime, and automatic helper updates are disabled. Origin TLS verification

@@ -52,7 +52,11 @@ def handshake(root, name):
         raise RuntimeError(f"Expected one bundled {filename}, got {helpers}")
     if not helpers[0].with_name("cloudflared-LICENSE.txt").is_file():
         raise RuntimeError("The bundled cloudflared license is missing")
-    version = run(str(helpers[0].resolve()), "--version", capture_output=True, text=True)
+    probe_env = {key: value for key, value in os.environ.items()
+                 if not key.upper().startswith("MCPSERVED_")}
+    # Call the launcher, not the raw resource: this also tests executable staging.
+    version = run(str(launchers[0].resolve()), "host", "tunnel", "check",
+                  capture_output=True, text=True, env=probe_env, cwd=root)
     if "cloudflared version 2026.12.0" not in version.stdout + version.stderr:
         raise RuntimeError(f"Unexpected bundled cloudflared version: {version.stdout} {version.stderr}")
 
