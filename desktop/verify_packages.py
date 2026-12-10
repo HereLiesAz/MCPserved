@@ -66,7 +66,7 @@ def handshake(root, name):
     live = subprocess.run(
         [str(launchers[0].resolve()), "host", "tunnel", "check-live"],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
-        env=probe_env, cwd=root, timeout=240,
+        env=probe_env, cwd=root, timeout=480,
     )
     if live.returncode != 0 or "Quick Tunnel live smoke passed" not in live.stdout:
         raise RuntimeError(f"Packaged Quick Tunnel failed: {live.stdout} {live.stderr}")

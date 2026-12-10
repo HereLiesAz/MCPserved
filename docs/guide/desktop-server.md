@@ -264,3 +264,8 @@ an ephemeral inert TLS listener and Quick Tunnel, verifies OAuth discovery,
 unauthenticated rejection and authenticated ping, then closes the tunnel.
 It does not grant access to desktop tools. A failed GUI connection includes
 bounded cloudflared startup output instead of only a Java exception.
+
+Quick Tunnel startup verifies the local TLS listener against its supplied PEM before
+contacting Cloudflare. It retries with TCP/HTTP2 when automatic transport fails,
+backs off on upstream throttling, and reports the last public discovery HTTP status
+or network error. No certificate checks or authentication checks are bypassed.
