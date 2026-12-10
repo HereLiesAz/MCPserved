@@ -15,10 +15,14 @@ object HostMcp {
     private const val MAX_DIRECTORY_ENTRIES = 256
     private val supportedVersions = setOf("2025-03-26", PROTOCOL_VERSION)
     private val tools = mapOf(
+        "session_begin" to "Open a bounded control session after the local operator grants authority.",
+        "session_end" to "End the current local control session.",
         "host_shell" to "Run a shell command with the signed-in user's authority.",
         "host_list_directory" to "List up to $MAX_DIRECTORY_ENTRIES entries in an absolute host directory.",
         "host_read_text" to "Read a host UTF-8 text file up to $MAX_FILE_BYTES bytes by absolute path.",
     )
+    private val sessionSchema = Json.parseToJsonElement("""{"type":"object","properties":{"ttlSec":{"type":"integer","minimum":30,"maximum":1800}},"additionalProperties":false}""")
+    private val emptySchema = Json.parseToJsonElement("""{"type":"object","properties":{},"additionalProperties":false}""")
     private val pathSchema = Json.parseToJsonElement(
         """{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}""",
     )
@@ -29,12 +33,12 @@ object HostMcp {
 
     /** Start an authenticated TLS listener. The caller owns its lifetime. */
     internal fun open(
-        bind: String, port: Int, keyStore: Path, password: CharArray, token: String, oauth: HostHttps.OAuth? = null,
+        bind: String, port: Int, keyStore: Path, password: CharArray, token: String, access: HostAccess, oauth: HostHttps.OAuth? = null,
     ): HostHttps {
         try {
             HostPrivilege.requireUnelevated()
             require(port in 1..65535) { "Port must be between 1 and 65535." }
-            return HostHttps(InetAddress.getByName(bind), port, keyStore, password, token, ::dispatch, oauth)
+            return HostHttps(InetAddress.getByName(bind), port, keyStore, password, token, { body -> dispatch(body, access) }, oauth)
         } finally {
             password.fill('\u0000')
         }
@@ -55,16 +59,18 @@ object HostMcp {
         val oauth = HostOAuth(token)
         val keyStore = Path.of(requireNotNull(settings.str("keystore")))
         val password = requireNotNull(settings.str("password")).toCharArray()
-        open(bind, port, keyStore, password, token, oauth).use { HostTunnel.run(bind, it.port(), oauth) }
+        HostAccess(HostAccess.parseScopes(settings.str("scopes"))).use { access ->
+            open(bind, port, keyStore, password, token, access, oauth).use { HostTunnel.run(bind, it.port(), oauth) }
+        }
     }
 
     /** Start an isolated loopback TLS server for the GUI's ChatGPT connection. */
-    internal fun connectChatGpt(token: String, onReady: (String, Path) -> Unit) {
+    internal fun connectChatGpt(token: String, access: HostAccess, onReady: (String, Path) -> Unit) {
         HostPrivilege.requireUnelevated()
         val oauth = HostOAuth(token)
         val address = HostLoopbackTls.ADDRESS
         HostLoopbackTls.use { keyStore, password, ca ->
-            HostHttps(InetAddress.getByName(address), 0, keyStore, password, token, ::dispatch, oauth).use {
+            HostHttps(InetAddress.getByName(address), 0, keyStore, password, token, { body -> dispatch(body, access) }, oauth).use {
                 HostTunnel.run(address, it.port(), oauth, ca, onReady)
             }
         }
@@ -92,6 +98,7 @@ object HostMcp {
         put("keystore", Path.of(requiredEnv("MCPSERVED_HOST_KEYSTORE")).toAbsolutePath().toString())
         put("token", requiredEnv("MCPSERVED_HOST_TOKEN"))
         put("password", requiredEnv("MCPSERVED_HOST_KEYSTORE_PASSWORD"))
+        put("scopes", HostAccess.parseScopes(System.getenv("MCPSERVED_HOST_SCOPES")).joinToString(",") { it.name })
     }
 
     private fun run(settings: JsonObject) {
@@ -100,9 +107,11 @@ object HostMcp {
         val keyStore = Path.of(requireNotNull(settings.str("keystore")))
         val token = requireNotNull(settings.str("token"))
         val password = requireNotNull(settings.str("password")).toCharArray()
-        open(bind, port, keyStore, password, token).use { server ->
+        HostAccess(HostAccess.parseScopes(settings.str("scopes"))).use { access ->
+            open(bind, port, keyStore, password, token, access).use { server ->
             val stop = CountDownLatch(1)
             val shutdown = Thread {
+                access.revoke()
                 server.close()
                 stop.countDown()
             }
@@ -113,13 +122,14 @@ object HostMcp {
             } finally {
                 if (stop.count > 0) Runtime.getRuntime().removeShutdownHook(shutdown)
             }
+            }
         }
     }
 
     private fun requiredEnv(name: String): String =
         System.getenv(name)?.takeIf { it.isNotBlank() } ?: error("$name is required.")
 
-    internal fun dispatch(body: String): String? {
+    internal fun dispatch(body: String, access: HostAccess): String? {
         val message = try {
             Json.parseToJsonElement(body)
         } catch (_: IllegalArgumentException) {
@@ -152,7 +162,12 @@ object HostMcp {
                         addJsonObject {
                             put("name", name)
                             put("description", description)
-                            put("inputSchema", if (name == "host_shell") shellSchema else pathSchema)
+                            put("inputSchema", when (name) {
+                                "session_begin" -> sessionSchema
+                                "session_end" -> emptySchema
+                                "host_shell" -> shellSchema
+                                else -> pathSchema
+                            })
                         }
                     }
                 }
@@ -160,7 +175,36 @@ object HostMcp {
             "tools/call" -> {
                 val name = params?.str("name")
                 if (name !in tools.keys) return response(id, "error", error(-32602, "Unknown tool"))
-                callTool(checkNotNull(name), params["arguments"] as? JsonObject)
+                try {
+                    val supplied = params["arguments"]
+                    require(supplied == null || supplied is JsonObject) { "Arguments must be an object." }
+                    val args = supplied as? JsonObject
+                    when (name) {
+                        "session_begin" -> {
+                            require(args == null || args.keys.all { it == "ttlSec" }) { "Expected only ttlSec." }
+                            val ttl = args?.get("ttlSec")?.let {
+                                require(it is JsonPrimitive && !it.isString && it.intOrNull != null) { "ttlSec must be an integer." }
+                                it.int
+                            } ?: 300
+                            val state = access.begin(ttl)
+                            toolResult(buildJsonObject {
+                                put("sessionId", state.id)
+                                put("expiresAtEpochMs", state.expiresAtEpochMs)
+                            }.toString())
+                        }
+                        "session_end" -> {
+                            require(args == null || args.isEmpty()) { "Expected no arguments." }
+                            access.end()
+                            toolResult("Session ended.")
+                        }
+                        else -> access.execute(checkNotNull(name),
+                            if (name == "host_shell") HostAccess.Scope.SHELL else HostAccess.Scope.OBSERVE) {
+                            callTool(checkNotNull(name), args)
+                        }
+                    }
+                } catch (e: Exception) {
+                    toolResult(e.message ?: "Local control request failed.", failed = true)
+                }
             }
             else -> return response(id, "error", error(-32601, "Method not found"))
         }
@@ -169,7 +213,7 @@ object HostMcp {
 
     private fun callTool(name: String, args: JsonObject?): JsonObject {
         return try {
-            if (name == "host_shell") return toolResult(runShell(args))
+            if (name == "host_shell") return runShell(args)
             val pathValue = args?.get("path") as? JsonPrimitive
             require(pathValue?.isString == true && args.size == 1) { "An absolute path is required." }
             val path = Path.of(checkNotNull(pathValue).content)
@@ -202,7 +246,7 @@ object HostMcp {
         }
     }
 
-    private fun runShell(args: JsonObject?): String {
+    private fun runShell(args: JsonObject?): JsonObject {
         require(args != null && args.keys.all { it == "command" || it == "cwd" || it == "timeoutSeconds" }) {
             "Expected command and optional cwd and timeoutSeconds."
         }
@@ -221,12 +265,12 @@ object HostMcp {
             seconds
         } ?: 30
         val result = HostShell.run(command.content, directory, timeout)
-        return buildJsonObject {
+        return toolResult(buildJsonObject {
             put("output", result.output)
             put("truncated", result.truncated)
             put("exitCode", result.exitCode?.let(::JsonPrimitive) ?: JsonNull)
             put("timedOut", result.timedOut)
-        }.toString()
+        }.toString(), failed = result.timedOut || result.exitCode != 0)
     }
 
     private fun response(id: JsonElement, field: String, payload: JsonObject): String = buildJsonObject {

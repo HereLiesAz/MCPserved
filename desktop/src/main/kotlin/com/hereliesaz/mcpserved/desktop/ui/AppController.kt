@@ -11,6 +11,7 @@ import com.hereliesaz.mcpserved.desktop.discovery.DeviceDiscovery
 import com.hereliesaz.mcpserved.desktop.discovery.DiscoveredDevice
 import com.hereliesaz.mcpserved.desktop.hosts.Hosts
 import com.hereliesaz.mcpserved.desktop.mcp.HostMcp
+import com.hereliesaz.mcpserved.desktop.mcp.HostAccess
 import com.hereliesaz.mcpserved.desktop.mcp.McpServer
 import com.hereliesaz.mcpserved.desktop.net.AppLink
 import com.hereliesaz.mcpserved.desktop.net.Target
@@ -73,6 +74,24 @@ class AppController(private val scope: CoroutineScope) {
     var hostError by mutableStateOf<String?>(null)
         private set
     private var hostJob: Job? = null
+    var allowHostObserve by mutableStateOf(false)
+    var allowHostShell by mutableStateOf(false)
+    internal var hostAccess by mutableStateOf<HostAccess?>(null)
+        private set
+
+    /** Snapshot explicit grants for a new listener, never for an existing one. */
+    private fun newHostAccess(): HostAccess = HostAccess(buildSet {
+        if (allowHostObserve) add(HostAccess.Scope.OBSERVE)
+        if (allowHostShell) add(HostAccess.Scope.SHELL)
+    }).also { hostAccess = it }
+
+    /** End a session without recreating grants. */
+    fun endHostSession() { hostAccess?.end() }
+
+    /** Revoke all authority and close the listener and tunnel. */
+    fun revokeHostAccess() {
+        stopHost()
+    }
 
     /** Rotate the credential for the next desktop listener session. */
     fun rotateHostToken() {
@@ -94,11 +113,12 @@ class AppController(private val scope: CoroutineScope) {
             hostError = "Enter a bind address, valid port, and PKCS#12 keystore path."
             return
         }
+        val access = newHostAccess()
         hostActive = true
         hostJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 withContext(Dispatchers.IO) {
-                    HostMcp.open(bind, port, Path.of(keyStore), password.toCharArray(), token).use { server ->
+                    HostMcp.open(bind, port, Path.of(keyStore), password.toCharArray(), token, access).use { server ->
                         val urlHost = if (bind.contains(':') && !bind.startsWith('[')) "[$bind]" else bind
                         onMain { hostEndpoint = "https://$urlHost:${server.port()}/mcp" }
                         awaitCancellation()
@@ -109,6 +129,9 @@ class AppController(private val scope: CoroutineScope) {
             } catch (e: Exception) {
                 hostError = e.message ?: "Could not start the desktop server."
             } finally {
+                access.close()
+                allowHostObserve = false
+                allowHostShell = false
                 hostEndpoint = null
                 hostActive = false
             }
@@ -118,6 +141,7 @@ class AppController(private val scope: CoroutineScope) {
     /** Start the TLS tunnel, then hand the connector URL to ChatGPT. */
     fun startChatGpt() {
         if (hostActive) return
+        val access = newHostAccess()
         hostActive = true
         chatGptTunnel = true
         hostError = null
@@ -125,7 +149,7 @@ class AppController(private val scope: CoroutineScope) {
         hostJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 runInterruptible(Dispatchers.IO) {
-                    HostMcp.connectChatGpt(token) { endpoint, _ ->
+                    HostMcp.connectChatGpt(token, access) { endpoint, _ ->
                         scope.launch {
                             if (hostJob?.isActive == true) {
                                 hostEndpoint = endpoint
@@ -139,6 +163,9 @@ class AppController(private val scope: CoroutineScope) {
             } catch (e: Exception) {
                 hostError = e.message ?: "Could not start the ChatGPT tunnel."
             } finally {
+                access.close()
+                allowHostObserve = false
+                allowHostShell = false
                 hostEndpoint = null
                 chatGptTunnel = false
                 hostActive = false
@@ -159,6 +186,9 @@ class AppController(private val scope: CoroutineScope) {
 
     /** Stop accepting MCP requests and release the listener. */
     fun stopHost() {
+        hostAccess?.revoke()
+        allowHostObserve = false
+        allowHostShell = false
         hostJob?.cancel()
     }
 

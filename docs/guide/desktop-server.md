@@ -28,8 +28,16 @@ on Linux it checks the process user IDs and privilege capabilities, and on
 macOS it checks the real and effective user IDs. If the privilege check fails,
 the listener refuses to start.
 
-Every client with the bearer token can run commands with the listener's OS
-identity. Share the token only with clients you trust with your account. The
+A bearer token authenticates clients but does not grant operations. Select local
+permissions in Set up before starting the listener. Grants are initially absent
+and expire one hour after startup. Clients must call `session_begin` (30–1800 seconds,
+default 300) before tool use. Only successful actions renew the session. End session
+interrupts the admitted action; Revoke all clears grants and stops the listener.
+Log shows bounded in-memory operation names and outcomes, never arguments or output.
+The log is retained until the next local start. All authenticated clients of one
+listener share its session; this is not per-client isolation. Shell permission is
+account-wide, not an application sandbox; completed OS effects and detached
+processes cannot be undone. The
 shell uses Windows PowerShell on Windows and /bin/sh on macOS and Linux.
 Commands have no interactive terminal or standard input. Native approval
 dialogs can appear in the desktop session when the OS supports them. Existing
@@ -46,6 +54,7 @@ Set these environment variables before launching:
 | `MCPSERVED_HOST_TOKEN` | Bearer credential. Generate 32 random bytes with a cryptographic random source and encode as 64 hex characters. |
 | `MCPSERVED_HOST_BIND` | Defaults to `127.0.0.1`. Set a specific private interface address to allow LAN clients. |
 | `MCPSERVED_HOST_PORT` | Defaults to `8792`. |
+| `MCPSERVED_HOST_SCOPES` | Explicit comma-separated `OBSERVE` and/or `SHELL`; absent means no operations. Grants expire one hour after each listener startup. Stored when explicitly installing the host service, so configured grants are re-created on its restart. |
 
 Connect the MCP client to `https://<certificate-hostname>:8792/mcp` and
 configure its `Authorization: Bearer <token>` header. Use a certificate whose

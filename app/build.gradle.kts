@@ -93,7 +93,10 @@ val currentVersionName = "$verMajor.$verMinor.$currentPatch"
 android {
     namespace = "com.hereliesaz.mcpserved"
     compileSdk = 37
-    sourceSets.named("main") { kotlin.srcDir(rootProject.file("shared/oauth/src/main/kotlin")) }
+    sourceSets.named("main") {
+        kotlin.srcDir(rootProject.file("shared/oauth/src/main/kotlin"))
+        kotlin.srcDir(rootProject.file("shared/session/src/main/kotlin"))
+    }
 
     defaultConfig {
         applicationId = "com.hereliesaz.mcpserved"
