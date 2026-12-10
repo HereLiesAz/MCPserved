@@ -1,7 +1,7 @@
 {
-  "run_id": "48568338056",
-  "schema": 2,
-  "source_sha": "383e617d17a799e65611f8063f7bda15910839bf",
-  "trigger_id": "383e617d17a799e65611f8063f7bda15910839bf",
-  "version": "0.10.7.698"
+  "run_id": "48653357000",
+  "schema": 1,
+  "source_sha": "4007d3e9d484244904ab560758536b7304133cad",
+  "trigger_id": "4007d3e9d484244904ab560758536b7304133cad",
+  "version": "0.10.8.699"
 }
