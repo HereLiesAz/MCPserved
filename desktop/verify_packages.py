@@ -45,6 +45,17 @@ def handshake(root, name):
     if len(launchers) != 1:
         raise RuntimeError(f"Expected one {name} launcher in {root}, got {launchers}")
 
+    # Verify the actual installed helper without opening a tunnel or using PATH.
+    filename = "cloudflared.exe" if platform.system() == "Windows" else "cloudflared"
+    helpers = [path for path in root.rglob(filename) if path.is_file()]
+    if len(helpers) != 1:
+        raise RuntimeError(f"Expected one bundled {filename}, got {helpers}")
+    if not helpers[0].with_name("cloudflared-LICENSE.txt").is_file():
+        raise RuntimeError("The bundled cloudflared license is missing")
+    version = run(str(helpers[0].resolve()), "--version", capture_output=True, text=True)
+    if "cloudflared version 2026.12.0" not in version.stdout + version.stderr:
+        raise RuntimeError(f"Unexpected bundled cloudflared version: {version.stdout} {version.stderr}")
+
     # ADB mode is deliberately selected: initialize and ping do not call ADB.
     # Strip inherited MCP configuration so no production device can be contacted.
     env = {key: value for key, value in os.environ.items()

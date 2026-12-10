@@ -70,7 +70,8 @@ indicator is available. Choose **Quit** to stop the app.
 
 ### Connect a private ChatGPT plugin
 
-With `cloudflared` installed, choose **This computer → Connect to ChatGPT**.
+Choose **This computer → Connect to ChatGPT**. Native installers include a pinned,
+verified cloudflared executable; no separate installation is required.
 MCPServed creates a temporary loopback certificate and copies the live connector
 URL before opening ChatGPT. Add it as a custom MCP server with OAuth and approve
 on MCPServed’s consent screen using the token shown in the desktop app.
