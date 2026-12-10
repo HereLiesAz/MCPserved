@@ -8,6 +8,7 @@ import com.hereliesaz.mcpserved.desktop.pair.PairingFlow
 import com.hereliesaz.mcpserved.desktop.service.ServiceDaemon
 import com.hereliesaz.mcpserved.desktop.service.ServiceInstaller
 import com.hereliesaz.mcpserved.desktop.ui.launchGui
+import kotlin.system.exitProcess
 
 /**
  * One binary, two personalities.
@@ -22,18 +23,26 @@ import com.hereliesaz.mcpserved.desktop.ui.launchGui
  * host that spawns this process never accidentally brings up a window.
  */
 fun main(args: Array<String>) {
-    when (args.firstOrNull()?.lowercase()) {
-        "stdio", "serve" -> McpServer.run()
-        "host" -> cliHost(args.drop(1))
-        "service" -> cliService(args.drop(1))
-        "pair" -> cliPair()
-        "install" -> cliInstall(args.drop(1))
-        "--help", "-h", "help" -> printUsage()
-        null -> CrashReport.guarded { launchGui() }
-        else -> {
-            System.err.println("unknown command: ${args.first()}")
-            printUsage()
+    if (args.isEmpty()) {
+        CrashReport.guarded { launchGui() }
+        return
+    }
+    try {
+        when (args.first().lowercase()) {
+            "stdio", "serve" -> McpServer.run()
+            "host" -> cliHost(args.drop(1))
+            "service" -> cliService(args.drop(1))
+            "pair" -> cliPair()
+            "install" -> cliInstall(args.drop(1))
+            "--help", "-h", "help" -> printUsage()
+            else -> {
+                System.err.println("unknown command: ${args.first()}")
+                printUsage()
+            }
         }
+    } catch (t: Throwable) {
+        t.printStackTrace(System.err)
+        exitProcess(1)
     }
 }
 
