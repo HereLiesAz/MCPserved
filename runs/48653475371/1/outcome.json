@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/MCPserved",
+  "repository_id": "1305527054",
+  "workflow_path": ".github/workflows/desktop.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48653475371",
+  "attempt": "1",
+  "created_at": "2026-12-10T21:37:41Z",
+  "conclusion": "success",
+  "target_sha": "4007d3e9d484244904ab560758536b7304133cad",
+  "target_ref": "main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 204573,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 204573,
+        "sha": "f143375335f550433ac0712c6695fe717779fc6a"
+      }
+    ]
+  }
+}
