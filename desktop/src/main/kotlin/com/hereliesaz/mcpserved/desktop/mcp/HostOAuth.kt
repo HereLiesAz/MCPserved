@@ -16,6 +16,9 @@ internal class HostOAuth(bearer: String) : HostHttps.OAuth {
     /** Advertise OAuth only after a user-started tunnel reports its public origin. */
     fun enableOrigin(origin: String) = engine.enableOrigin(origin)
 
+    /** Remove discovery and credentials when the corresponding native route ends. */
+    fun disableOrigin(origin: String) = engine.disableOrigin(origin)
+
     override fun respond(exchange: HttpExchange): Boolean {
         val reply = engine.serve(Session(exchange)) ?: return false
         exchange.responseHeaders.set("Content-Type", reply.type)

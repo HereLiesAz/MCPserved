@@ -1,6 +1,7 @@
 """Exercise every installer payload on the native build host.
 
-The smoke test needs no phone, account, pairing, GUI, or network. It starts the
+The smoke test needs no phone, account, pairing or GUI. It uses the network for
+an inert Quick Tunnel probe and otherwise starts the
 same packaged executable registered in AI hosts and verifies JSON-RPC framing
 and the MCP initialization/ping contract. This is not a signing or GUI test.
 """
@@ -59,6 +60,17 @@ def handshake(root, name):
                   capture_output=True, text=True, env=probe_env, cwd=root)
     if "cloudflared version 2026.12.0" not in version.stdout + version.stderr:
         raise RuntimeError(f"Unexpected bundled cloudflared version: {version.stdout} {version.stderr}")
+
+    # Exercise the real bundled CLI, ephemeral TLS certificate, public route,
+    # OAuth discovery, unauthorized rejection and authenticated MCP ping.
+    live = subprocess.run(
+        [str(launchers[0].resolve()), "host", "tunnel", "check-live"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env=probe_env, cwd=root, timeout=240,
+    )
+    if live.returncode != 0 or "Quick Tunnel live smoke passed" not in live.stdout:
+        raise RuntimeError(f"Packaged Quick Tunnel failed: {live.stdout} {live.stderr}")
+    print(live.stdout.strip(), flush=True)
 
     # ADB mode is deliberately selected: initialize and ping do not call ADB.
     # Strip inherited MCP configuration so no production device can be contacted.

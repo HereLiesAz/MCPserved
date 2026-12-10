@@ -262,7 +262,6 @@ class CloudflareTunnel(private val appContext: Context) {
         const val BINARY_NAME = "libcloudflared.so"
         const val TIMEOUT_MS = 30_000L
         const val MAX_DIAGNOSTIC_LINES = 5
-        val URL_PATTERN = Regex("""https://[a-zA-Z0-9-]+\.trycloudflare\.com""", RegexOption.IGNORE_CASE)
 
         /** cloudflared's log line once a named tunnel's connection is live. */
         val REGISTERED_PATTERN = Regex("""Registered tunnel connection|Connection .* registered""", RegexOption.IGNORE_CASE)
@@ -283,8 +282,6 @@ class CloudflareTunnel(private val appContext: Context) {
          * instead of a working tunnel address on a real device.
          */
         internal fun tunnelUrlIn(line: String): String? =
-            URL_PATTERN.findAll(line)
-                .map { it.value }
-                .firstOrNull { !it.equals("https://api.trycloudflare.com", ignoreCase = true) }
+            QuickTunnelOutput.originIn(line)
     }
 }
