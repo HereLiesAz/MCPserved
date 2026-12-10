@@ -5,6 +5,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.net.URI
+import java.net.ProxySelector
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -42,20 +47,65 @@ internal object HostTunnel {
         (originCa ?: System.getenv("MCPSERVED_HOST_TUNNEL_CA")?.takeIf(String::isNotBlank)?.let(Path::of))?.let {
             val ca = it.toAbsolutePath()
             require(Files.isRegularFile(ca)) { "The tunnel origin CA must be a readable PEM file." }
+            verifyLocalOrigin(target, ca)
             args += listOf("--origin-ca-pool", ca.toString())
         }
-        try {
-            start(args, oauth, probe, onReady)
-        } catch (e: StartupFailure) {
-            // A short, bounded retry covers transient provisioning/edge failure.
-            // Never reconnect silently after a tunnel has been advertised to the user.
-            Thread.sleep(1_000)
-            try {
-                start(args, oauth, probe, onReady)
-            } catch (second: StartupFailure) {
-                second.addSuppressed(e)
-                throw second
+        // Auto transport first, then explicitly try TCP/HTTP2 if the edge
+        // cannot be reached. Respect upstream throttling with a bounded backoff.
+        // StartupFailure is never thrown for an already advertised tunnel.
+        var previous: StartupFailure? = null
+        repeat(3) { attempt ->
+            if (attempt > 0) {
+                val throttled = previous?.message?.contains("status 429") == true
+                Thread.sleep((if (throttled) 30_000L else 15_000L) * attempt)
             }
+            try {
+                val command = if (attempt == 0) args else args + listOf("--protocol", "http2")
+                start(command, oauth, probe, onReady)
+                return@withCloudflaredBinary Unit
+            } catch (e: StartupFailure) {
+                previous?.let(e::addSuppressed)
+                previous = e
+            }
+        }
+        throw checkNotNull(previous)
+    }
+
+    /**
+     * Verify the actual HTTPS listener against the exact PEM cloudflared will
+     * trust. Use an isolated trust store and a direct loopback connection;
+     * never change the JVM or OS trust store or disable hostname validation.
+     * A 401 is the expected response, proving that the listener rejects an
+     * unauthenticated request before exposing any desktop tools.
+     */
+    internal fun verifyLocalOrigin(target: URI, ca: Path) {
+        val certificates = Files.newInputStream(ca).use {
+            CertificateFactory.getInstance("X.509").generateCertificates(it)
+        }
+        require(certificates.isNotEmpty()) { "The tunnel origin CA contains no certificates." }
+        val trust = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+            load(null, null)
+            certificates.forEachIndexed { index, certificate ->
+                setCertificateEntry("origin-$index", certificate)
+            }
+        }
+        val managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
+            init(trust)
+        }
+        val tls = SSLContext.getInstance("TLS").apply { init(null, managers.trustManagers, null) }
+        val request = HttpRequest.newBuilder(target.resolve("/mcp"))
+            .timeout(Duration.ofSeconds(5)).GET().build()
+        try {
+            HttpClient.newBuilder().sslContext(tls).proxy(ProxySelector.of(null))
+                .connectTimeout(Duration.ofSeconds(5)).build().use { client ->
+                    val status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()
+                    check(status == 401) { "Local HTTPS listener rejected the verification probe (HTTP $status; expected 401)." }
+                }
+        } catch (e: java.io.IOException) {
+            throw IllegalStateException(
+                "Local HTTPS certificate or listener verification failed: ${e.javaClass.simpleName}: ${e.message.orEmpty().take(200)}",
+                e,
+            )
         }
     }
 
@@ -132,15 +182,26 @@ internal object HostTunnel {
                 try {
                     process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                         lines.forEach { line ->
-                            val message = runCatching {
-                                (Json.parseToJsonElement(line) as? JsonObject)?.get("message")
-                                    .let { (it as? JsonPrimitive)?.content }
-                            }.getOrNull() ?: line
-                            // Retain bounded human-readable messages, not structured fields
-                            // (which can include credentials), headers or debug output.
+                            val event = runCatching {
+                                Json.parseToJsonElement(line) as? JsonObject
+                            }.getOrNull()
+                            fun field(key: String): String? =
+                                (event?.get(key) as? JsonPrimitive)?.content
+                            val message = field("message") ?: if (event == null) line else "cloudflared event"
+                            // Prechecks use structured fields rather than message text.
+                            // Keep only their documented diagnostics, never headers or
+                            // raw JSON fields that may contain tunnel credentials.
+                            val detail = when (message) {
+                                "precheck", "precheck complete" -> listOfNotNull(
+                                    field("component"), field("status"), field("details"),
+                                    field("hard_fail")?.let { "hard_fail=$it" },
+                                    field("suggested_protocol")?.let { "protocol=$it" },
+                                ).joinToString(" ")
+                                else -> ""
+                            }
                             synchronized(output) {
-                                if (output.size >= 8) output.removeFirst()
-                                output.addLast(message.take(300))
+                                if (output.size >= 12) output.removeFirst()
+                                output.addLast(listOf(message, detail).filter(String::isNotBlank).joinToString(": ").take(350))
                             }
                             QuickTunnelOutput.originIn(message)?.let(advertised::complete)
                         }
@@ -189,23 +250,29 @@ internal object HostTunnel {
     private fun waitForDiscovery(origin: String, endpoint: String, process: Process) {
         val request = HttpRequest.newBuilder(URI("$origin/.well-known/oauth-protected-resource/mcp"))
             .timeout(Duration.ofSeconds(4)).GET().build()
+        var lastFailure = "No public response received."
         HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build().use { client ->
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(45)
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
             while (process.isAlive && System.nanoTime() < deadline) {
-                val ready = try {
+                try {
                     val response = client.send(request, HttpResponse.BodyHandlers.ofString())
-                    val body = if (response.statusCode() == 200) Json.parseToJsonElement(response.body()) as? JsonObject else null
-                    (body?.get("resource") as? JsonPrimitive)?.content == endpoint
-                } catch (_: java.io.IOException) {
-                    false
+                    if (response.statusCode() == 200) {
+                        val body = Json.parseToJsonElement(response.body()) as? JsonObject
+                        if ((body?.get("resource") as? JsonPrimitive)?.content == endpoint) return
+                        lastFailure = "Public OAuth discovery returned HTTP 200 but did not identify this MCP endpoint."
+                    } else {
+                        lastFailure = "Public OAuth discovery returned HTTP ${response.statusCode()}."
+                    }
+                } catch (e: java.io.IOException) {
+                    lastFailure = "Public HTTPS request failed: ${e.javaClass.simpleName}: ${e.message.orEmpty().take(200)}"
                 } catch (_: IllegalArgumentException) {
-                    false
+                    lastFailure = "Public OAuth discovery did not return valid JSON."
                 }
-                if (ready) return
-                Thread.sleep(500)
+                Thread.sleep(1_000)
             }
         }
-        error("The tunnel did not reach the HTTPS listener. Verify the origin certificate and CA.")
+        val stopped = if (process.isAlive) "" else " cloudflared exited (${process.exitValue()})."
+        error("Quick Tunnel was assigned but public OAuth discovery never became reachable. $lastFailure$stopped")
     }
 
     private fun exportPlugin(endpoint: String): Path {

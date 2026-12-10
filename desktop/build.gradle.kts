@@ -193,7 +193,7 @@ if (System.getProperty("os.name") == "Linux") {
 // Keep local packaging independent of Python; developers can opt in after packaging.
 val smokeDesktopPackages = tasks.register<Exec>("smokeDesktopPackages") {
     group = "verification"
-    description = "Extract native installers and verify the packaged MCP stdio handshake."
+    description = "Extract native installers and verify the live Quick Tunnel and packaged MCP stdio handshake."
     val python = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "python" else "python3"
     commandLine(
         python,
