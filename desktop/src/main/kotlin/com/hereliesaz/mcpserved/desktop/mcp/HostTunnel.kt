@@ -2,11 +2,17 @@ package com.hereliesaz.mcpserved.desktop.mcp
 
 import com.hereliesaz.mcpserved.transport.QuickTunnelOutput
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.InetAddress
 import java.net.URI
+import java.net.UnknownHostException
 import java.net.ProxySelector
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
@@ -35,11 +41,15 @@ internal object HostTunnel {
      * Use the project's OkHttp transport for public HTTPS. Unlike a single
      * socket attempt, its route selector can retry other DNS addresses when
      * the first address is unreachable (notably on dual-stack hosts).
+     * When the OS/JVM resolver caches a negative NXDOMAIN for a freshly
+     * provisioned Quick Tunnel hostname, fall back to Cloudflare DoH (1.1.1.1)
+     * so readiness checks do not stall on stale negative DNS caches.
      * Default system TLS trust and hostname validation remain mandatory.
      * Redirects are disabled so the authenticated probe cannot send a bearer
      * to a different origin.
      */
     internal fun publicClient(): OkHttpClient = OkHttpClient.Builder()
+        .dns(fallbackDns(Dns.SYSTEM, ::lookupViaCloudflareDoh))
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .callTimeout(12, TimeUnit.SECONDS)
@@ -47,6 +57,62 @@ internal object HostTunnel {
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
+
+    internal fun fallbackDns(primary: Dns, fallback: (String) -> List<InetAddress>): Dns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> = try {
+            primary.lookup(hostname)
+        } catch (primaryError: UnknownHostException) {
+            val resolved = runCatching { fallback(hostname) }.getOrDefault(emptyList())
+            if (resolved.isNotEmpty()) resolved else throw primaryError
+        }
+    }
+
+    internal fun parseDohAddresses(body: String): List<InetAddress> {
+        val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return emptyList()
+        val answers = root["Answer"] as? JsonArray ?: return emptyList()
+        return answers.mapNotNull { entry ->
+            val obj = entry as? JsonObject ?: return@mapNotNull null
+            val type = (obj["type"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+            if (type != 1 && type != 28) return@mapNotNull null
+            val data = (obj["data"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            runCatching { InetAddress.getByName(data) }.getOrNull()
+        }
+    }
+
+    private fun lookupViaCloudflareDoh(hostname: String): List<InetAddress> {
+        val dohClient = OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(6, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        try {
+            val addresses = mutableListOf<InetAddress>()
+            for (recordType in listOf("A", "AAAA")) {
+                val url = "https://1.1.1.1/dns-query".toHttpUrl().newBuilder()
+                    .addQueryParameter("name", hostname)
+                    .addQueryParameter("type", recordType)
+                    .build()
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/dns-json")
+                    .get()
+                    .build()
+                runCatching {
+                    dohClient.newCall(request).execute().use { response ->
+                        if (response.isSuccessful) {
+                            addresses += parseDohAddresses(response.peekBody(65536).string())
+                        }
+                    }
+                }
+            }
+            return addresses.distinct()
+        } finally {
+            dohClient.connectionPool.evictAll()
+            dohClient.dispatcher.executorService.shutdown()
+        }
+    }
 
     /** Run in the foreground so stopping the launcher also closes its public route. */
     fun run(
