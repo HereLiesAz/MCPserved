@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/MCPserved",
+  "repository_id": "1305527054",
+  "workflow_path": ".github/workflows/desktop.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "48488732884",
+  "attempt": "1",
+  "created_at": "2026-12-10T06:36:33Z",
+  "conclusion": "cancelled",
+  "target_sha": "37fe3a85f55dfa533dec8a1c7dd24f166a247c4b",
+  "target_ref": "fix/desktop-tunnel-origin-and-retries",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 22,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 22,
+        "sha": "15cb0ecb3e219d1701294bfdf0fe3f5cb5d208e7"
+      }
+    ]
+  }
+}
