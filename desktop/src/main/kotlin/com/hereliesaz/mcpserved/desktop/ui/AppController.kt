@@ -44,7 +44,6 @@ enum class Tab(val label: String) {
     Devices("Devices"),
     Pair("Pair"),
     Hosts("AI Hosts"),
-    Computer("This computer"),
     Log("Log"),
 }
 
@@ -168,6 +167,37 @@ class AppController(private val scope: CoroutineScope) {
     val devices = mutableStateListOf<DiscoveredDevice>()
     var discovering by mutableStateOf(false)
         private set
+
+    var connectionMethod by mutableStateOf("Automatic")
+    var directHost by mutableStateOf("")
+    var directPort by mutableStateOf(ConfigStore.DEFAULT_PORT.toString())
+    var relayUrl by mutableStateOf("")
+    var relayRoom by mutableStateOf("")
+
+    /** A selected transport is explicit; no alternate backend is substituted on failure. */
+    private fun selectedLaunch(): Hosts.Launch {
+        val launch = Hosts.stdioLaunch()
+        if (connectionMethod == "Automatic") return launch
+        val env = launch.env - setOf("MCPSERVED_HOST", "MCPSERVED_PORT", "MCPSERVED_RELAY_URL", "MCPSERVED_RELAY_ROOM")
+        check(ConfigStore.tryLoadForBackend() != null) { "Pair the device before selecting a remote connection." }
+        val selected = if (connectionMethod == "Direct address") {
+            val host = directHost.trim()
+            val port = directPort.toIntOrNull()
+            require(host.isNotBlank() && host.none { it.isWhitespace() || it in "/?#@" } && port != null && port in 1..65535) {
+                "Enter a device host and a valid control port."
+            }
+            mapOf("MCPSERVED_MODE" to "app", "MCPSERVED_HOST" to host, "MCPSERVED_PORT" to port.toString())
+        } else {
+            val url = URI(relayUrl.trim())
+            require(url.scheme == "wss" && url.host != null && url.userInfo == null && url.query == null && url.fragment == null) {
+                "Enter a secure relay URL (wss://…)."
+            }
+            val room = relayRoom.trim()
+            require(room.matches(Regex("[A-Za-z0-9_-]+"))) { "Enter the relay room token." }
+            mapOf("MCPSERVED_MODE" to "relay", "MCPSERVED_RELAY_URL" to url.toString(), "MCPSERVED_RELAY_ROOM" to room)
+        }
+        return launch.copy(env = env + selected)
+    }
 
     var paired by mutableStateOf(ConfigStore.isPaired)
         private set
@@ -296,9 +326,13 @@ class AppController(private val scope: CoroutineScope) {
     fun testConnection() {
         scope.launch {
             onMain { busy = true; capabilitiesText = "connecting…" }
+            val launch = runCatching { selectedLaunch() }.getOrElse {
+                capabilitiesText = "error: ${it.message ?: "Invalid connection settings"}"; backendLabel = "none"; busy = false
+                return@launch
+            }
             val (label, text) = withContext(Dispatchers.IO) {
                 try {
-                    val link = McpServer.chooseLink()
+                    val link = McpServer.chooseLink(launch.env)
                     try {
                         val caps = link.send(buildJsonObject { put("op", JsonPrimitive("capabilities")) }, 8_000)
                         if (!caps.isOk()) {
@@ -358,20 +392,24 @@ class AppController(private val scope: CoroutineScope) {
         ConfigStore.clear()
         paired = false
         pairedDeviceId = null
+        connectionMethod = "Automatic"
+        directHost = ""; relayUrl = ""; relayRoom = ""
         regenerateDeviceQr()
         log("unpaired — device keys discarded")
     }
 
     fun installHost(target: Hosts.Target) {
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) { Hosts.install(target) }
+            val launch = runCatching { selectedLaunch() }.getOrElse { record("Connection settings: ${it.message}"); return@launch }
+            val outcome = withContext(Dispatchers.IO) { Hosts.install(target, launch) }
             onMain { record(describe(outcome)) }
         }
     }
 
     fun installClaudeCode() {
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) { Hosts.installClaudeCode() }
+            val launch = runCatching { selectedLaunch() }.getOrElse { record("Connection settings: ${it.message}"); return@launch }
+            val outcome = withContext(Dispatchers.IO) { Hosts.installClaudeCode(launch) }
             onMain { record(describe(outcome)) }
         }
     }
