@@ -28,7 +28,7 @@ internal object HostTunnel {
     fun run(
         bind: String, port: Int, oauth: HostOAuth,
         originCa: Path? = null,
-        stopAfterReady: Boolean = false,
+        probe: ((String) -> Unit)? = null,
         onReady: (String, Path) -> Unit = { endpoint, archive ->
             System.err.println("MCP endpoint: $endpoint")
             System.err.println("Private ChatGPT plugin: $archive")
@@ -45,13 +45,13 @@ internal object HostTunnel {
             args += listOf("--origin-ca-pool", ca.toString())
         }
         try {
-            start(args, oauth, stopAfterReady, onReady)
+            start(args, oauth, probe, onReady)
         } catch (e: StartupFailure) {
             // A short, bounded retry covers transient provisioning/edge failure.
             // Never reconnect silently after a tunnel has been advertised to the user.
             Thread.sleep(1_000)
             try {
-                start(args, oauth, stopAfterReady, onReady)
+                start(args, oauth, probe, onReady)
             } catch (second: StartupFailure) {
                 second.addSuppressed(e)
                 throw second
@@ -107,7 +107,7 @@ internal object HostTunnel {
         }
     }
 
-    private fun start(args: List<String>, oauth: HostOAuth, stopAfterReady: Boolean, onReady: (String, Path) -> Unit) {
+    private fun start(args: List<String>, oauth: HostOAuth, probe: ((String) -> Unit)?, onReady: (String, Path) -> Unit) {
         val builder = ProcessBuilder(args).redirectErrorStream(true)
         builder.environment().keys.removeIf {
             it.startsWith("MCPSERVED_HOST_", ignoreCase = true) ||
@@ -168,8 +168,8 @@ internal object HostTunnel {
             } catch (e: IllegalStateException) {
                 throw StartupFailure(e.message.orEmpty() + diagnostic(), e)
             }
-            if (stopAfterReady) {
-                onReady(endpoint, Path.of("."))
+            if (probe != null) {
+                probe(endpoint)
                 return
             }
             val archive = exportPlugin(endpoint)
@@ -178,8 +178,8 @@ internal object HostTunnel {
             reader.join(2_000)
             check(exit == 0) { "The HTTPS tunnel stopped unexpectedly ($exit)." + diagnostic() }
         } finally {
-            origin?.let(oauth::disableOrigin)
             process.destroyForcibly()
+            origin?.let { runCatching { oauth.disableOrigin(it) } }
             // Wait for native termination before removing staged executables.
             runCatching { process.waitFor(5, TimeUnit.SECONDS) }
             runCatching { Runtime.getRuntime().removeShutdownHook(shutdown) }

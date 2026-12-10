@@ -72,14 +72,14 @@ object HostMcp {
 
     /** Same listener, certificate, OAuth and tunnel path for production and the inert probe. */
     private fun withChatGptTunnel(
-        token: String, handler: (String) -> String?, stopAfterReady: Boolean = false,
-        onReady: (String, Path) -> Unit,
+        token: String, handler: (String) -> String?, probe: ((String) -> Unit)? = null,
+        onReady: (String, Path) -> Unit = { _, _ -> },
     ) {
         val oauth = HostOAuth(token)
         val address = HostLoopbackTls.ADDRESS
         HostLoopbackTls.use { keyStore, password, ca ->
             HostHttps(InetAddress.getByName(address), 0, keyStore, password, token, handler, oauth).use {
-                HostTunnel.run(address, it.port(), oauth, ca, stopAfterReady, onReady)
+                HostTunnel.run(address, it.port(), oauth, ca, probe, onReady)
             }
         }
     }
@@ -95,7 +95,7 @@ object HostMcp {
         val input = """{"jsonrpc":"2.0","id":73,"method":"ping"}"""
         withChatGptTunnel(token, { body ->
             if (body == input) expected else """{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"Probe only"}}"""
-        }, stopAfterReady = true) { endpoint, _ ->
+        }, probe = { endpoint ->
             java.net.http.HttpClient.newBuilder()
                 .connectTimeout(java.time.Duration.ofSeconds(10)).build().use { client ->
                     fun request(bearer: String?): java.net.http.HttpResponse<String> {
@@ -111,7 +111,7 @@ object HostMcp {
                         "Public tunnel failed authenticated MCP ping (HTTP ${result.statusCode()})."
                     }
                 }
-        }
+        })
         println("Quick Tunnel live smoke passed")
     }
 
