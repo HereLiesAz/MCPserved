@@ -290,3 +290,15 @@ signed with a separate encrypted device secret so client registration survives
 a restart without storing an unbounded public registration database. Only
 public client authentication is supported. Cloudflare still terminates TLS;
 do not approve a consent page on an unexpected hostname.
+
+## Native desktop listener
+
+The phone bridge still delegates authority to the Android grant table. The native
+desktop HTTPS listener separately requires explicit local grants and an active
+bounded session after authentication. OBSERVE permits account-readable files;
+SHELL permits the signed-in user's shell, not per-application isolation. Both
+are absent by default and expire after one hour of listener lifetime. Clients
+share the listener session. End session interrupts the admitted worker; Revoke
+all invalidates grants and stops the GUI listener. Revocation cannot undo
+completed OS effects or guarantee termination of detached processes. In-memory
+logs hold tool names and outcomes, not arguments or results.

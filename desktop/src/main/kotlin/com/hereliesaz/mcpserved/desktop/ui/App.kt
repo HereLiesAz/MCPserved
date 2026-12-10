@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -160,7 +162,24 @@ private fun ComputerSetup(controller: AppController) {
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Heading("This computer", "Authenticated MCP clients can run commands as your signed-in user.")
+        Heading("This computer", "Authenticated clients need a session and explicit local grants.")
+        Text("Local permissions (expire one hour after start)", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(controller.allowHostObserve, { controller.allowHostObserve = it }, enabled = editable)
+            Text("List directories and read files")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(controller.allowHostShell, { controller.allowHostShell = it }, enabled = editable)
+            Text("Shell: full signed-in account authority, not application-scoped")
+        }
+        controller.hostAccess?.let { access ->
+            val session by access.state.collectAsState()
+            Text(if (session == null) "No active session" else "Session active")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = controller::endHostSession, enabled = session != null) { Text("End session") }
+                OutlinedButton(onClick = controller::revokeHostAccess, enabled = !editable) { Text("Revoke all") }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = controller::startChatGpt, enabled = editable) { Text("Connect to ChatGPT") }
             OutlinedButton(onClick = controller::stopHost, enabled = !editable) { Text("Stop") }
@@ -544,7 +563,19 @@ private fun HostRow(label: String, note: String?, onInstall: () -> Unit) {
 private fun LogScreen(controller: AppController) {
     Column(Modifier.fillMaxSize()) {
         Heading("Log")
+        val access = controller.hostAccess
+        val localEntries = if (access != null) { val entries by access.entries.collectAsState(); entries } else emptyList()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(localEntries) { entry ->
+                Text(
+                    "${java.time.Instant.ofEpochMilli(entry.atEpochMs)}  ${entry.label}  " +
+                        (if (entry.denied) "DENIED" else if (entry.ok) "OK" else "FAILED"),
+                    color = if (entry.denied || !entry.ok) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
+            }
             items(controller.logLines) { line ->
                 Text(
                     line,
