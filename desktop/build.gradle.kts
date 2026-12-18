@@ -1,4 +1,48 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.bundling.Zip
+
+val skillSourceDir = rootProject.layout.projectDirectory.dir(".agents/skills/android-avd-mcpserved")
+
+tasks.register<Zip>("packageSkillBundle") {
+    group = "distribution"
+    description = "Packages the android-avd-mcpserved skill bundle as a standalone zip asset."
+    from(skillSourceDir)
+    into("android-avd-mcpserved")
+    archiveFileName.set("android-avd-mcpserved.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+
+    val skillFile = skillSourceDir.file("SKILL.md").asFile
+    doFirst {
+        require(skillFile.isFile) {
+            "Missing skill definition at $skillFile"
+        }
+    }
+}
+
+
+tasks.register<Exec>("installSkillBundle") {
+    group = "distribution"
+    description = "Installs the android-avd-mcpserved skill bundle into local AI host directories."
+    dependsOn("packageSkillBundle")
+    val isWindows = System.getProperty("os.name").lowercase().contains("win")
+    val scriptsDir = rootProject.layout.projectDirectory.dir("scripts").asFile
+    if (isWindows) {
+        commandLine(
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy", "Bypass",
+            "-File", scriptsDir.resolve("install-skill.ps1").absolutePath,
+            "-Scope", "Global"
+        )
+    } else {
+        commandLine(
+            "bash",
+            scriptsDir.resolve("install-skill.sh").absolutePath,
+            "--scope", "global"
+        )
+    }
+}
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
