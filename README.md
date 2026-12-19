@@ -26,6 +26,20 @@ Claude ─ MCP server ─────┼─ mDNS discovery → direct LAN socket
 | **Relay** (`relay/`) | Opt-in and blind. For a host with no path to the phone, it forwards sealed bytes it cannot read. Runs on a Cloudflare Worker or plain Node. |
 | **Duplex MCP** (`mcp/`) | Opt-in broker that lets two agents talk to each other, full duplex, with per-peer tokens. Never touches a phone. See [duplex](docs/guide/duplex-agent-mcp.md). |
 
+## See it
+
+The desktop app, as it ships. Dark plum, amber for the thing you are meant to press.
+
+| | |
+| --- | --- |
+| ![Devices: connection state, discovery, background service](docs/images/desktop-devices.png) | ![AI Hosts: one-click registration for each supported client](docs/images/desktop-ai-hosts.png) |
+| **Devices** — what is paired, what adb sees, what answered on Wi-Fi. | **AI Hosts** — one click per client, or all of them. No config files. |
+| ![Set up: serving this computer with explicit, expiring local grants](docs/images/desktop-setup.png) | ![AVD Host: emulator stack with optional APK/AAB slots](docs/images/desktop-avd-host.png) |
+| **Set up** — every local permission is opt-in and expires in an hour. | **AVD Host** — boot a dual-emulator stack and compare two builds. |
+
+These are the desktop app on a machine with no phone attached, so Devices is
+honestly empty. The pairing screen shows a live one-time key and is left out.
+
 ## Why it is built this way
 
 - **Local by default.** USB, adb over your Wi-Fi, or a direct LAN socket found
@@ -199,15 +213,19 @@ page — `.msi` (Windows), `.dmg` (macOS), `.deb`/`.rpm` (Linux) — or build it
 # installers land in desktop/build/compose/binaries/main/
 ~~~
 
-Launch it with no arguments and it opens a window with four screens:
+Launch it with no arguments and it opens a window with six screens:
 
+- **Set up** — serve this computer to authenticated clients, with explicit local
+  grants (file listing, shell) that expire an hour after start.
 - **Devices** — every phone on the Wi-Fi network, discovered automatically, plus
   a Test-connection button that reports the device's capabilities.
-- **Pair** — paste the string under the phone's QR code, press Pair, and scan the
-  QR that appears back on the phone. One-time, both keys out of band.
+- **Pair** — shows a one-time QR; scan it from the phone's Desktop bridge screen
+  and pairing finishes on the scan. One-time, keys exchanged out of band.
 - **AI Hosts** — one click wires this server into Claude Desktop, Claude Code,
   Cursor, VS Code, VS Code Insiders, Windsurf, or Cline. "Connect all popular
   AIs" does the lot. No config-file editing.
+- **AVD Host** — start an emulator stack (one or two AVDs) with optional APK/AAB
+  slots, for comparing builds.
 - **Log** — a running trace of what happened.
 
 It wears the same dark plum-and-amber skin and the same launcher icon as the
