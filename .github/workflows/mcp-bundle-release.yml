@@ -12,6 +12,7 @@ on:
         required: true
 permissions:
   contents: write
+  id-token: write   # lets the optional ci-report step authenticate; no secret involved
 jobs:
   bundle:
     runs-on: ubuntu-latest
@@ -40,3 +41,10 @@ jobs:
           gh release upload "$TAG" mcpserved-mcp.tgz mcpserved-mcp.tgz.sha256 --clobber
           gh release view mcp-latest >/dev/null 2>&1 || gh release create mcp-latest --title "mcp-latest" --notes "Rolling pointer used by the plugin; updated on every mcp-v* release." --latest=false --target "$GITHUB_SHA"
           gh release upload mcp-latest mcpserved-mcp.tgz mcpserved-mcp.tgz.sha256 --clobber
+      # Declares this workflow to the owner's central sync as target-local (it keeps
+      # running here, on GitHub-hosted runners). The action never fails a run: in a
+      # fork, or anywhere the central endpoint is unreachable, it only warns.
+      - if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main
+        with:
+          summary: MCP bundle published
