@@ -244,6 +244,21 @@ class Pairing(ctx: Context) : KeyPairing {
     }
 
     /**
+     * The relay room this pairing implies, or null when unpaired. Both ends compute it
+     * from the same X25519 secret, so no room token is ever copied between phone and
+     * desktop. See [RelayRoom].
+     */
+    fun relayRoom(epoch: Int = 0): String? {
+        val privB64 = prefs.getString(KEY_PRIV, null) ?: return null
+        val peerB64 = prefs.getString(KEY_PEER_PUB, null) ?: return null
+        return RelayRoom.derive(
+            Base64.decode(privB64, Base64.NO_WRAP),
+            Base64.decode(peerB64, Base64.NO_WRAP),
+            epoch,
+        )
+    }
+
+    /**
      * Persistent replay guard for handshake salts: remembers a digest of the most
      * recent [MAX_SALTS] salts across process restarts and rejects a repeat.
      */
