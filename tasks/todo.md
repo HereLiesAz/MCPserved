@@ -50,3 +50,8 @@ Done and tested: Node bootstrap, wrangler runner, deployer sequencing, relay Wor
 derived room (cross-checked vector on phone and desktop), QR relay field, desktop UI, McpServer
 defaults. Remaining: 1 (shared deployer for phone; the phone still uses its own REST deployer),
 4 (AI Hosts write MODE/URL/ROOM themselves), 6 (live Cloudflare verification), multi-account choice.
+
+## One-click OAuth (approved)
+Done in code: PKCE sign-in with a loopback redirect, REST deploy (no Node), automatic choice of
+OAuth vs wrangler. Needs the owner: register the project OAuth client (docs/maintainers/
+cloudflare-oauth-client.md), make it public (domain verification), set client_id.

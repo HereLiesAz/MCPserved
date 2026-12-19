@@ -5,7 +5,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hereliesaz.mcpserved.desktop.adb.Adb
+import com.hereliesaz.mcpserved.desktop.cloudflare.CloudflareOAuth
 import com.hereliesaz.mcpserved.desktop.cloudflare.NodeRuntime
+import com.hereliesaz.mcpserved.desktop.cloudflare.RestRelayDeployer
 import com.hereliesaz.mcpserved.desktop.cloudflare.RelayDeployer
 import com.hereliesaz.mcpserved.desktop.cloudflare.RelaySettings
 import com.hereliesaz.mcpserved.desktop.cloudflare.WranglerRunner
@@ -238,14 +240,22 @@ class AppController(private val scope: CoroutineScope) {
             onMain { relayDeploying = true; relayDeviceCode = null; relayStatus = "Starting…" }
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val tooling = NodeRuntime().ensure { msg -> scope.launch { onMain { relayStatus = msg } } }
-                    RelayDeployer(
-                        WranglerRunner(tooling),
-                        { javaClass.getResource("/relay/worker.js")!!.readText() },
-                    ).deploy(
-                        onStatus = { msg -> scope.launch { onMain { relayStatus = msg } } },
-                        onDeviceCode = { _, code -> scope.launch { onMain { relayDeviceCode = code } } },
-                    )
+                    val workerJs = { javaClass.getResource("/relay/worker.js")!!.readText() }
+                    val status = { msg: String -> scope.launch { onMain { relayStatus = msg } }; Unit }
+                    val oauth = CloudflareOAuth()
+                    if (oauth.available) {
+                        // One click: MCPserved's own OAuth client, then the REST API. No Node.
+                        status("Approve MCPserved in the browser window that just opened.")
+                        val token = oauth.signIn(openBrowser = { uri -> Desktop.getDesktop().browse(uri) })
+                        RestRelayDeployer(workerSource = workerJs).deploy(token.accessToken, onStatus = status)
+                    } else {
+                        // No registered client in this build: Cloudflare's wrangler sign-in instead.
+                        val tooling = NodeRuntime().ensure { msg -> status(msg) }
+                        RelayDeployer(WranglerRunner(tooling), workerJs).deploy(
+                            onStatus = status,
+                            onDeviceCode = { _, code -> scope.launch { onMain { relayDeviceCode = code } } },
+                        )
+                    }
                 }.getOrElse { RelayDeployer.Result.Failure(it.message ?: "Relay setup failed.") }
             }
             onMain {
