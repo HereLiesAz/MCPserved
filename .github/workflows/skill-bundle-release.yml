@@ -13,6 +13,7 @@ on:
         required: true
 permissions:
   contents: write
+  id-token: write   # lets the optional ci-report step authenticate; no secret involved
 jobs:
   bundle:
     runs-on: ubuntu-latest
@@ -33,3 +34,10 @@ jobs:
           gh release upload "$TAG" android-avd-mcpserved.zip android-avd-mcpserved.zip.sha256 --clobber
           gh release view skill-latest >/dev/null 2>&1 || gh release create skill-latest --title "skill-latest" --notes "Rolling pointer; updated on every skill-v* release." --latest=false --target "$GITHUB_SHA"
           gh release upload skill-latest android-avd-mcpserved.zip android-avd-mcpserved.zip.sha256 --clobber
+      # Declares this workflow to the owner's central sync as target-local (it keeps
+      # running here, on GitHub-hosted runners). The action never fails a run: in a
+      # fork, or anywhere the central endpoint is unreachable, it only warns.
+      - if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main
+        with:
+          summary: Skill bundle published
