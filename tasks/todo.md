@@ -17,8 +17,9 @@ No env vars, no wrangler, nothing of the owner's involved. GitHub needs nothing
       Fallback (phone, or no Node) = pre-filled API-token page, paste once.
       Optional later: an official MCPserved OAuth client (Cloudflare "self-managed OAuth",
       authorization_code, scope workers-platform.write, needs a verified domain). That
-      registers the project's identity in the owner's account, so it needs an explicit
-      decision and a per-fork override. Not planned by default.
+      registers the project's identity in the owner's account. MCPserved is built to be
+      used, not forked, so this is now a reasonable option: it would make sign-in one
+      click with no Node needed. Needs the owner's decision (domain to verify, scopes).
 - [ ] Pairing payload gains an optional `relay` field; old clients ignore it.
 
 ## Work
