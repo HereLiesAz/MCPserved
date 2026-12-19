@@ -1,7 +1,9 @@
 package com.hereliesaz.mcpserved.desktop.mcp
 
 import com.hereliesaz.mcpserved.desktop.config.Config
+import com.hereliesaz.mcpserved.desktop.cloudflare.RelaySettings
 import com.hereliesaz.mcpserved.desktop.config.ConfigStore
+import com.hereliesaz.mcpserved.desktop.crypto.Crypto
 import com.hereliesaz.mcpserved.desktop.config.DiscoveryCache
 import com.hereliesaz.mcpserved.desktop.discovery.DeviceDiscovery
 import com.hereliesaz.mcpserved.desktop.net.AdbLink
@@ -88,10 +90,12 @@ object McpServer {
         if (mode == "relay") {
             val config = ConfigStore.tryLoadForBackend()
                 ?: error("MCPSERVED_MODE=relay, but no pairing was found. Pair the device first.")
-            val url = environment["MCPSERVED_RELAY_URL"]
-                ?: error("MCPSERVED_MODE=relay requires MCPSERVED_RELAY_URL.")
+            val settings = RelaySettings.load()
+            val url = environment["MCPSERVED_RELAY_URL"] ?: settings?.url
+                ?: error("MCPSERVED_MODE=relay needs a relay: set MCPSERVED_RELAY_URL, or use Set up relay on the Devices screen.")
+            // The room is derived from the pairing, so by default there is nothing to set.
             val room = environment["MCPSERVED_RELAY_ROOM"]
-                ?: error("MCPSERVED_MODE=relay requires MCPSERVED_RELAY_ROOM.")
+                ?: Crypto.relayRoom(config.serverPrivateKey, config.devicePublicKey, settings?.epoch ?: 0)
             val relay = AppLink(config, Target.relay(url, room))
             if (!probe(relay)) {
                 relay.close()

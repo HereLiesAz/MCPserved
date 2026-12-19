@@ -28,6 +28,7 @@ import java.util.Base64
 object Crypto {
 
     private const val INFO_D2S = "mcpserved d2s v1"
+    private const val INFO_RELAY_ROOM = "mcpserved relay room v1"
     private const val INFO_S2D = "mcpserved s2d v1"
 
     private val stdEncoder = Base64.getEncoder()
@@ -77,6 +78,32 @@ object Crypto {
             deviceToServer = hkdf(shared, salt, INFO_D2S),
             serverToDevice = hkdf(shared, salt, INFO_S2D),
         )
+    }
+
+    /**
+     * The relay room both endpoints reach independently from their pairing, so nothing
+     * has to be copied between phone and desktop. HKDF over the X25519 shared secret
+     * (4-byte big-endian [epoch] as salt, fixed info string) truncated to 16 bytes and
+     * base64url-encoded, the same shape as the random token it replaces. The relay sees
+     * only this one-way value; it cannot recover the secret from it. The device side
+     * (`Pairing.relayRoom`) must stay byte-identical; both are pinned to the same
+     * test vector.
+     */
+    fun relayRoom(serverPrivateRaw: ByteArray, devicePublicRaw: ByteArray, epoch: Int = 0): String {
+        val priv = X25519PrivateKeyParameters(serverPrivateRaw, 0)
+        val peer = X25519PublicKeyParameters(devicePublicRaw, 0)
+        val shared = ByteArray(X25519PrivateKeyParameters.SECRET_SIZE)
+        X25519Agreement().apply {
+            init(priv)
+            calculateAgreement(peer, shared, 0)
+        }
+        val salt = java.nio.ByteBuffer.allocate(4).putInt(epoch).array()
+        val out = ByteArray(16)
+        HKDFBytesGenerator(SHA256Digest()).apply {
+            init(HKDFParameters(shared, salt, INFO_RELAY_ROOM.toByteArray()))
+            generateBytes(out, 0, out.size)
+        }
+        return b64Url(out).trimEnd('=')
     }
 
     private fun hkdf(secret: ByteArray, salt: ByteArray, info: String): ByteArray {

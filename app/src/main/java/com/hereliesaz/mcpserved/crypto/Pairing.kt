@@ -123,23 +123,33 @@ class Pairing(ctx: Context) : KeyPairing {
      * automatic reply — it never crosses the network until that push echoes it
      * back as an HMAC, so only whatever scanned this exact QR can complete the
      * exchange.
+     *
+     * A seventh field, `<b64url relay URL>`, is present only when the desktop has set
+     * up the user's own relay. It is base64url so its colons cannot split the code.
+     * Only a `wss://` URL is accepted; anything else is dropped and the rest of the
+     * pairing still works. Older apps reject a seven-field code outright, so a desktop
+     * emits it only once a relay exists.
      */
     data class DesktopPairingRequest(
         val desktopPublicKey: ByteArray,
         val host: String,
         val port: Int,
-        val token: ByteArray
+        val token: ByteArray,
+        val relayUrl: String? = null,
     ) {
         companion object {
             fun decode(s: String): DesktopPairingRequest? {
                 val parts = s.trim().split(":")
-                if (parts.size != 6 || parts[0] != "mcpserved-pair" || parts[1] != "1") return null
+                if (parts.size !in 6..7 || parts[0] != "mcpserved-pair" || parts[1] != "1") return null
                 return runCatching {
                     DesktopPairingRequest(
                         desktopPublicKey = Base64.decode(parts[2], Base64.NO_WRAP or Base64.URL_SAFE),
                         host = parts[3],
                         port = parts[4].toInt(),
-                        token = Base64.decode(parts[5], Base64.NO_WRAP or Base64.URL_SAFE)
+                        token = Base64.decode(parts[5], Base64.NO_WRAP or Base64.URL_SAFE),
+                        relayUrl = parts.getOrNull(6)?.let {
+                            String(Base64.decode(it, Base64.NO_WRAP or Base64.URL_SAFE), Charsets.UTF_8)
+                        }?.takeIf { it.startsWith("wss://") },
                     )
                 }.getOrNull()
             }
@@ -240,6 +250,21 @@ class Pairing(ctx: Context) : KeyPairing {
         return FrameKeys(
             deviceToServer = hkdf(shared, salt, "mcpserved d2s v1"),
             serverToDevice = hkdf(shared, salt, "mcpserved s2d v1")
+        )
+    }
+
+    /**
+     * The relay room this pairing implies, or null when unpaired. Both ends compute it
+     * from the same X25519 secret, so no room token is ever copied between phone and
+     * desktop. See [RelayRoom].
+     */
+    fun relayRoom(epoch: Int = 0): String? {
+        val privB64 = prefs.getString(KEY_PRIV, null) ?: return null
+        val peerB64 = prefs.getString(KEY_PEER_PUB, null) ?: return null
+        return RelayRoom.derive(
+            Base64.decode(privB64, Base64.NO_WRAP),
+            Base64.decode(peerB64, Base64.NO_WRAP),
+            epoch,
         )
     }
 
