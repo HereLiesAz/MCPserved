@@ -106,11 +106,12 @@ class CloudflareOAuth(
         const val REDIRECT_URI = "http://127.0.0.1:$REDIRECT_PORT$REDIRECT_PATH"
 
         /**
-         * The least that deploys one Worker: edit Worker scripts, and read account settings and
-         * memberships to find the account. Names confirmed against the registered client (the
-         * authorization endpoint rejects any scope the client does not allow).
+         * The least that deploys one Worker: edit Worker scripts, read their metadata (the
+         * "does this script already exist" check that decides whether to send the migration),
+         * and read account settings and memberships to find the account. Names as listed on the
+         * registered client; the authorization endpoint rejects any scope the client lacks.
          */
-        val SCOPES = listOf("workers-scripts.edit", "account-settings.read", "memberships.read")
+        val SCOPES = listOf("workers-scripts.edit", "workers-scripts.metadata_read", "account-settings.read", "memberships.read")
 
         fun newPkce(random: SecureRandom = SecureRandom()): Pkce {
             // Cloudflare's docs warn a challenge starting with '-' or '_' can break URL parsing.

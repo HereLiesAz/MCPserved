@@ -11,7 +11,7 @@ OAuth client that belongs to the project. Until its id is set, builds fall back 
 | Grant type | `authorization_code` |
 | Token endpoint auth | `none` (public client, PKCE S256 is required) |
 | Redirect URI | `http://127.0.0.1:19284/cloudflare/callback` |
-| Scopes | `workers-scripts.edit`, `account-settings.read`, `memberships.read` (required); `workers-observability.read` and `workers-tail.read` (optional, for debugging) |
+| Scopes | `workers-scripts.edit`, `workers-scripts.metadata_read`, `account-settings.read`, `memberships.read` (what the app requests); `workers-observability.read` and `workers-tail.read` (optional, for debugging) |
 | Visibility | **public** (permanent; needs a verified client URL domain, a logo and a client name) |
 
 Cloudflare supports only Authorization Code for self-managed third-party clients; the device
