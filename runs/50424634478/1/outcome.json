@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/MCPserved",
+  "repository_id": "1305527054",
+  "workflow_path": ".github/workflows/merged-build.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50424634478",
+  "attempt": "1",
+  "created_at": "2026-12-19T01:21:17Z",
+  "conclusion": "cancelled",
+  "target_sha": "b609bff864e57f15f8a2187be2fc1761fe5d07fb",
+  "target_ref": "claude/readme-suite",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 12448,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 12448,
+        "sha": "69916eb9386113448096f321727062d678b3e259"
+      }
+    ]
+  }
+}
