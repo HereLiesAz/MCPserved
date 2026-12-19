@@ -136,8 +136,6 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "MCPserved"
             appResourcesRootDir.set(cloudflaredResources)
-appResourcesRootDir.set(project.layout.projectDirectory.dir("appResources"))
-
             packageVersion = desktopShortVersion
             description = "Desktop MCP server for MCPserved — control an authorized Android device"
             vendor = "hereliesaz"
@@ -260,7 +258,9 @@ if (providers.environmentVariable("CI").orNull == "true") {
 val syncAvdHostScripts = tasks.register<Copy>("syncAvdHostScripts") {
     from(rootProject.layout.projectDirectory.file("scripts/up.ps1"))
     from(rootProject.layout.projectDirectory.file(".agents/skills/android-avd-mcpserved/scripts/connect-or-boot.sh"))
-    into(layout.projectDirectory.dir("appResources/common"))
+    // Same root as cloudflared: appResourcesRootDir accepts exactly one directory.
+    into(cloudflaredResources.map { it.dir("common") })
+    mustRunAfter(prepareCloudflared)
 }
 
 tasks.matching {
