@@ -6,7 +6,7 @@ No env vars, no wrangler, nothing of the owner's involved. GitHub needs nothing
 (public releases, no login); no GitHub work is planned.
 
 ## Decisions needed before coding
-- [ ] Room token: derive it from the pairing key (HKDF) so phone and desktop agree
+- [x] Room token: derive it from the pairing key (HKDF) so phone and desktop agree
       with zero transfer. Existing pairings keep their random token and send it back
       once, in the pairing reply. (Recommended.)
 - [ ] Cloudflare auth (corrected: Cloudflare DOES support OAuth for this):
@@ -20,19 +20,19 @@ No env vars, no wrangler, nothing of the owner's involved. GitHub needs nothing
       registers the project's identity in the owner's account. MCPserved is built to be
       used, not forked, so this is now a reasonable option: it would make sign-in one
       click with no Node needed. Needs the owner's decision (domain to verify, scopes).
-- [ ] Pairing payload gains an optional `relay` field; old clients ignore it.
+- [x] Pairing payload gains an optional `relay` field; old clients ignore it.
 
 ## Work
-- [ ] 0. Node bootstrap (decided): if no usable Node >= 20 is found, download the official
+- [x] 0. Node bootstrap (decided): if no usable Node >= 20 is found, download the official
       portable Node (pinned LTS, SHA-256 checked against nodejs.org SHASUMS) into MCPserved's
       own app-data dir. No admin rights, no PATH edits, nothing system-wide, fully removable.
       Used only to run wrangler. Same helper can serve the plugin launcher later.
 - [ ] 1. Extract the deploy logic (account, subdomain, upload, route) to shared Kotlin
       (shared/ module exists) with unit tests against a fake Cloudflare API.
-- [ ] 2. Desktop: "Set up relay" on Devices/Set up. Runs `wrangler login --device`, shows
+- [x] 2. Desktop: "Set up relay" on Devices/Set up. Runs `wrangler login --device`, shows
       the code, deploys, progress and errors in plain words. API-token paste as fallback
       (stored in the OS credential store). Node bootstrap is automatic (step 0).
-- [ ] 3. Pairing: carry relay URL desktop->phone (QR) and room phone<->desktop;
+- [x] 3. Pairing (QR relay field, derived room): carry relay URL desktop->phone (QR) and room phone<->desktop;
       desktop persists them and passes them to `mcpserved install` automatically.
 - [ ] 4. AI Hosts install writes MODE/URL/ROOM itself; remove the copy-paste env-var string.
 - [ ] 5. Phone side: reuse the shared deployer; same flow, same wording.
@@ -44,3 +44,9 @@ No env vars, no wrangler, nothing of the owner's involved. GitHub needs nothing
 ## Not possible, so not promised
 - Creating a Cloudflare account for the user, or skipping their consent step (the OAuth
   approval is that step; everything after it is scripted).
+
+## Status
+Done and tested: Node bootstrap, wrangler runner, deployer sequencing, relay Worker bundled,
+derived room (cross-checked vector on phone and desktop), QR relay field, desktop UI, McpServer
+defaults. Remaining: 1 (shared deployer for phone; the phone still uses its own REST deployer),
+4 (AI Hosts write MODE/URL/ROOM themselves), 6 (live Cloudflare verification), multi-account choice.
