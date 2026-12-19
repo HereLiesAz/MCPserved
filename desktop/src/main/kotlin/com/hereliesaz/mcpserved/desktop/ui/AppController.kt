@@ -296,7 +296,8 @@ class AppController(private val scope: CoroutineScope) {
             require(url.scheme == "wss" && url.host != null && url.userInfo == null && url.query == null && url.fragment == null) {
                 "Enter a secure relay URL (wss://…)."
             }
-            val room = relayRoom.trim()
+            // Derived from the pairing when the field was never filled (e.g. relay set up before pairing).
+            val room = relayRoom.trim().ifBlank { derivedRelayRoom().orEmpty() }
             require(room.matches(Regex("[A-Za-z0-9_-]+"))) { "Enter the relay room token." }
             mapOf("MCPSERVED_MODE" to "relay", "MCPSERVED_RELAY_URL" to url.toString(), "MCPSERVED_RELAY_ROOM" to room)
         }
@@ -358,6 +359,7 @@ class AppController(private val scope: CoroutineScope) {
                     val outcome = PairingFlow.completeAuto(identity, submission)
                     paired = true
                     pairedDeviceId = outcome.deviceId
+                    fillRelayDefaults()
                     log("paired with ${outcome.deviceId}")
                     // One tap end to end: wiring the AI hosts is the whole
                     // remaining step, so do it automatically the moment pairing
