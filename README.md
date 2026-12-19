@@ -1,5 +1,82 @@
 # MCPserved
 
+**Give a model hands. Keep the keys.**
+
+A model that can read a phone's screen, tap, type and launch apps is useful. It
+is also the kind of thing you should be a little nervous about. MCPserved is the
+nervousness, engineered: an MCP server for Android where the phone, not the
+model, decides what is allowed, and where the default path touches nothing but
+hardware you already own.
+
+~~~
+                          ┌─ adb: input / uiautomator / screencap          (quick connect)
+Claude ─ MCP server ─────┼─ mDNS discovery → direct LAN socket → app       (auto-discovery)
+        (stdio)           └─ adb forward → 127.0.0.1 → on-device app        (paired upgrade)
+~~~
+
+## The suite
+
+| Piece | What it does |
+| --- | --- |
+| **Desktop app** (`desktop/`) | Compose app for Windows, macOS and Linux. Finds phones on Wi-Fi, pairs them, wires itself into your AI hosts in one click, and *is* the stdio MCP server (`mcpserved stdio`). |
+| **Android app** (`app/`) | The enforcement point. Accessibility-backed control, per-package, per-scope, expiring grants, a notification mirror, macros, and its own MCP endpoint a host can dial directly. |
+| **20 MCP tools** | `ui_tree`, `tap`, `type`, `launch`, `screenshot`, `notifications`, `clipboard_*`, `macro_*`, `shell` and more. One surface over two backends; a tool the device cannot honor is absent, not broken. See [mcp-tools](docs/guide/mcp-tools.md). |
+| **Claude Code plugin** (`.claude-plugin/`) | `/plugin install` and the server is registered. Launches the installed app, falls back to the bundled Node server, then to a checksum-verified release download. |
+| **AVD skill** (`.agents/skills/android-avd-mcpserved/`) | Teaches an agent to boot an emulator, install and compare APK/AAB builds, and stream the screen to a browser, from a workstation or a cloud session. |
+| **Relay** (`relay/`) | Opt-in and blind. For a host with no path to the phone, it forwards sealed bytes it cannot read. Runs on a Cloudflare Worker or plain Node. |
+| **Duplex MCP** (`mcp/`) | Opt-in broker that lets two agents talk to each other, full duplex, with per-peer tokens. Never touches a phone. See [duplex](docs/guide/duplex-agent-mcp.md). |
+
+## Why it is built this way
+
+- **Local by default.** USB, adb over your Wi-Fi, or a direct LAN socket found
+  over mDNS. No relay, no cloud, no account. The remote paths exist; they are
+  off, and say so before you turn them on.
+- **The phone says yes.** The desktop server holds no authority; it sits
+  downstream of a model's output, the component least suited to being the thing
+  that approves. Grants live on the device: `OBSERVE`, `INTERACT`, `TYPE`,
+  `LAUNCH`, `SHELL`, per package, revocable, expiring. There is no denylist of
+  "sensitive apps", because a denylist is wrong the moment something is rebranded.
+- **Check, act, check again.** Every mutating call reads the foreground app,
+  verifies the grant, acts, and reads the foreground app once more. Windows
+  change between the check and the act; the second read is how you find out.
+- **Sealed frames.** X25519, HKDF-SHA256, ChaCha20-Poly1305, paired out of band
+  by QR. Discovery reveals an address; an address is useless without the secret.
+- **Two backends, one device.** Plain `adb` for a no-install quick connect; the
+  paired app for the semantic accessibility tree. The model cannot tell which
+  one it has, and the capability report is honest about what each lacks.
+- **Candid about limits.** See [Known constraints](#known-constraints). iOS is
+  listed there. It is not coming.
+
+## Start here
+
+**As a Claude Code plugin**
+
+~~~
+/plugin marketplace add HereLiesAz/MCPserved
+/plugin install mcpserved@mcpserved
+~~~
+
+The plugin launches the installed desktop app if it finds one, otherwise builds
+the bundled Node server (Node 20+ and npm), otherwise downloads the released
+bundle and verifies its SHA-256 before running it. Details in
+[docs/guide/plugin.md](docs/guide/plugin.md).
+
+**As a desktop app.** Install from the releases page, open it, pick your phone
+under **Devices**, and use **AI Hosts** to connect Claude Desktop, Claude Code,
+Cursor, VS Code, Windsurf or Cline. See [Setup](#setup).
+
+**With only adb.** Enable USB debugging, plug in, point a host at `mcpserved
+stdio`. No app on the phone.
+
+**The AVD skill.**
+
+~~~bash
+bash scripts/install-skill.sh --hosts claude          # Linux / macOS
+powershell -File scripts/install-skill.ps1 -Hosts claude   # Windows
+~~~
+
+## Local first, remote when you must
+
 A **Compose desktop application** and an Android application that let an
 authorized client observe and control a phone — over plain `adb` for a quick
 connect, or through the on-device app for a richer, per-package-granted surface.
@@ -26,12 +103,6 @@ sealed-frame protocol without ever being able to decrypt it. See
 [docs/guide/remote-access.md](docs/guide/remote-access.md).
 
 ## Shape
-
-~~~
-                          ┌─ adb: input / uiautomator / screencap          (quick connect)
-Claude ─ MCP server ─────┼─ mDNS discovery → direct LAN socket → app       (auto-discovery)
-        (stdio)           └─ adb forward → 127.0.0.1 → on-device app        (paired upgrade)
-~~~
 
 Two backends behind one interface. The default drives the device straight over
 `adb`, so a model can control any phone with USB debugging (or adb-over-Wi-Fi)
@@ -202,14 +273,20 @@ uses adb only before pairing and fails closed if a paired app is unreachable.
 ## Layout
 
 ~~~
-app/      Android application — service, backends, grants, crypto, loopback server, UI
-desktop/  Compose desktop app — GUI (pairing, discovery, one-click hosts) and the
-          stdio MCP server, packaged as native installers for Windows/macOS/Linux
-mcp/      Node reference server — the original TypeScript stdio implementation the
-          Kotlin desktop side was ported from; kept as an executable spec
-relay/    Opt-in relay server — a blind byte-pipe pairing one device connection
-          with one host connection, for a host with no local network path to
-          the phone at all. Separately deployed; see relay/README.md.
+app/                 Android application — service, backends, grants, crypto, loopback server, UI
+desktop/             Compose desktop app — GUI (pairing, discovery, one-click hosts, AVD host) and
+                     the stdio MCP server, packaged as native installers for Windows/macOS/Linux
+mcp/                 Node reference server — the original TypeScript stdio implementation the
+                     Kotlin desktop side was ported from; kept as an executable spec. Also the
+                     duplex broker, and the bundle the plugin falls back to.
+relay/               Opt-in relay server — a blind byte-pipe pairing one device connection
+                     with one host connection, for a host with no local network path to
+                     the phone at all. Separately deployed; see relay/README.md.
+.claude-plugin/      Claude Code plugin and marketplace manifests (.cursor-plugin/ mirrors them)
+.mcp.json, plugin/   The plugin's server entry and its launcher (installed app -> Node -> download)
+.agents/skills/      The android-avd-mcpserved skill bundle
+scripts/             Skill installers (install-skill.sh / .ps1) and AVD helpers
+docs/                The guide (docs/guide), the site, privacy policy and Play listing copy
 ~~~
 
 The desktop side lives in `desktop/` as a Compose for Desktop module. It shares
