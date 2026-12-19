@@ -129,6 +129,16 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
     dependsOn(stageAppResources)
 }
 
+// The relay Worker the desktop deploys to the user's own Cloudflare account is the same
+// file relay/cloudflare ships; copy it into the jar instead of keeping a second copy.
+val relayWorkerResources = layout.buildDirectory.dir("generated/relayWorker")
+val syncRelayWorker = tasks.register<Sync>("syncRelayWorker") {
+    from(rootProject.layout.projectDirectory.file("relay/cloudflare/worker.js"))
+    into(relayWorkerResources.map { it.dir("relay") })
+}
+sourceSets.named("main") { resources.srcDir(relayWorkerResources) }
+tasks.named("processResources") { dependsOn(syncRelayWorker) }
+
 compose.desktop {
     application {
         mainClass = "com.hereliesaz.mcpserved.desktop.MainKt"
