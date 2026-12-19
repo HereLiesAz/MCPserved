@@ -114,8 +114,19 @@ val prepareCloudflared = tasks.register<Exec>("prepareCloudflared") {
     val python = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "python" else "python3"
     commandLine(python, script.asFile.absolutePath, cloudflaredResources.get().asFile.absolutePath)
 }
+// Compose takes exactly one appResourcesRootDir, so merge the checked-in resources
+// with the generated cloudflared helper. (Setting both on the property made the last
+// assignment win and silently dropped cloudflared from the installers.)
+val stagedAppResources = layout.buildDirectory.dir("generated/appResources")
+val stageAppResources = tasks.register<Sync>("stageAppResources") {
+    // appResources/common is filled by syncAvdHostScripts (declared further down).
+    dependsOn(prepareCloudflared, "syncAvdHostScripts")
+    from(cloudflaredResources)
+    from(layout.projectDirectory.dir("appResources"))
+    into(stagedAppResources)
+}
 tasks.matching { it.name == "prepareAppResources" }.configureEach {
-    dependsOn(prepareCloudflared)
+    dependsOn(stageAppResources)
 }
 
 compose.desktop {
@@ -135,7 +146,8 @@ compose.desktop {
             // runs on.
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "MCPserved"
-            appResourcesRootDir.set(cloudflaredResources)
+            appResourcesRootDir.set(stagedAppResources)
+
             packageVersion = desktopShortVersion
             description = "Desktop MCP server for MCPserved — control an authorized Android device"
             vendor = "hereliesaz"
@@ -258,9 +270,7 @@ if (providers.environmentVariable("CI").orNull == "true") {
 val syncAvdHostScripts = tasks.register<Copy>("syncAvdHostScripts") {
     from(rootProject.layout.projectDirectory.file("scripts/up.ps1"))
     from(rootProject.layout.projectDirectory.file(".agents/skills/android-avd-mcpserved/scripts/connect-or-boot.sh"))
-    // Same root as cloudflared: appResourcesRootDir accepts exactly one directory.
-    into(cloudflaredResources.map { it.dir("common") })
-    mustRunAfter(prepareCloudflared)
+    into(layout.projectDirectory.dir("appResources/common"))
 }
 
 tasks.matching {

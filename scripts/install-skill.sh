@@ -36,7 +36,7 @@ done
 
 TMP_DIR=""
 cleanup() {
-  [[ -n "$TMP_DIR" && -d "$TMP_DIR" ]] && rm -rf "$TMP_DIR"
+  if [[ -n "$TMP_DIR" && -d "$TMP_DIR" ]]; then rm -rf "$TMP_DIR"; fi
 }
 trap cleanup EXIT
 
@@ -44,7 +44,7 @@ if [[ "$FROM_GITHUB" -eq 1 ]]; then
   command -v curl >/dev/null 2>&1 || { echo "curl is required for --from-github" >&2; exit 1; }
   command -v tar >/dev/null 2>&1 || { echo "tar is required for --from-github" >&2; exit 1; }
   TMP_DIR="$(mktemp -d)"
-  TAR_URL="https://github.com{REPO_SLUG}/archive/refs/heads/${BRANCH}.tar.gz"
+  TAR_URL="https://github.com/${REPO_SLUG}/archive/refs/heads/${BRANCH}.tar.gz"
   echo "Downloading ${TAR_URL} ..."
   curl -fsSL "$TAR_URL" | tar -xz -C "$TMP_DIR"
   SRC_DIR="$(find "$TMP_DIR" -maxdepth 4 -path "*/.agents/skills/${SKILL_NAME}" -type d | head -n 1 || true)"

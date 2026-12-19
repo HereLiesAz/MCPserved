@@ -1,0 +1,42 @@
+# Publishes the Node MCP server as mcpserved-mcp.tgz (+ .sha256) for the plugin's
+# download fallback. Runs on GitHub-hosted runners only; nothing here depends on
+# any maintainer's machine, and it works unchanged in forks (github.repository).
+name: Release MCP bundle
+on:
+  push:
+    tags: ["mcp-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Versioned tag to publish (e.g. mcp-v0.3.0)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - name: Build, test, pack
+        working-directory: mcp
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm pack --silent
+          mv mcpserved-*.tgz ../mcpserved-mcp.tgz
+          cd .. && sha256sum mcpserved-mcp.tgz > mcpserved-mcp.tgz.sha256
+      - name: Publish versioned release and rolling mcp-latest
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --latest=false --notes "MCP server bundle for the MCPserved plugin." --target "$GITHUB_SHA"
+          gh release upload "$TAG" mcpserved-mcp.tgz mcpserved-mcp.tgz.sha256 --clobber
+          gh release view mcp-latest >/dev/null 2>&1 || gh release create mcp-latest --title "mcp-latest" --notes "Rolling pointer used by the plugin; updated on every mcp-v* release." --latest=false --target "$GITHUB_SHA"
+          gh release upload mcp-latest mcpserved-mcp.tgz mcpserved-mcp.tgz.sha256 --clobber
