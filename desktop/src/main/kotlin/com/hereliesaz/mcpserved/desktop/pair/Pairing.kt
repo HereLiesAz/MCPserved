@@ -60,16 +60,26 @@ object PairingFlow {
         val keyPair = Crypto.generateKeyPair()
         val token = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val host = LanAddress.resolve()?.hostAddress ?: "0.0.0.0"
-        val qr = listOf(
+        val relay = com.hereliesaz.mcpserved.desktop.cloudflare.RelaySettings.load()?.url
+        val qr = qrFor(keyPair.publicKey, host, token, relay)
+        return Identity(keyPair, token, qr)
+    }
+
+    /**
+     * The QR text. The user's own relay address rides along as a seventh base64url field
+     * once one exists, so the phone needs no typing. Older phone apps reject a longer code,
+     * so it is added only then.
+     */
+    internal fun qrFor(publicKey: ByteArray, host: String, token: ByteArray, relayUrl: String?): String =
+        listOfNotNull(
             "mcpserved-pair",
             "1",
-            Crypto.b64Url(keyPair.publicKey),
+            Crypto.b64Url(publicKey),
             host,
             PairingResponder.PORT.toString(),
             Crypto.b64Url(token),
+            relayUrl?.let { Crypto.b64Url(it.toByteArray()) },
         ).joinToString(":")
-        return Identity(keyPair, token, qr)
-    }
 
     /**
      * Persists the pairing from a [PairingResponder.Submission] already
