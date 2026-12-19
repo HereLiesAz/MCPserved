@@ -22,6 +22,7 @@ the phone at all can reach it too, on explicit opt-in — see
 | [overview](overview.md) | What MCPserved is, the local-first thesis, the two-part system, and the two backends. |
 | [quickstart](quickstart.md) | The fastest path to a working setup: adb quick-connect, then the optional paired-app upgrade. |
 | [connect](connect.md) | One-click setup: deep links and the `mcpserved install` command for every supported MCP host. |
+| [plugin](plugin.md) | The Claude Code plugin: install, the three-step launcher, and how the release bundles are published. |
 | [desktop-server](desktop-server.md) | The `mcp/` package: install, build, run, environment variables, backend selection, pairing. |
 | [android-app](android-app.md) | The app: accessibility service, disclosure gate, arming, grants, sessions, revocation, boot behavior. |
 | [backends](backends.md) | Control layers — Accessibility, root, Shizuku, pure-adb — and the per-operation resolver. |
