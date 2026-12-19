@@ -23,7 +23,7 @@ sources, in order, and logs which it chose to stderr (stdout belongs to MCP).
 | C | `mcpserved-mcp.tgz` from the `mcp-latest` GitHub release, installed with `npm install --omit=dev`. | Node 20+, npm, network. |
 
 C refuses to run a download unless its SHA-256 matches the published
-`mcpserved-mcp.tgz.sha256`. `MCPSERVED_REPO` points C at a fork.
+`mcpserved-mcp.tgz.sha256`.
 
 Set `MCPSERVED_BIN` if the desktop app is installed somewhere unusual. The
 backend variables (`MCPSERVED_MODE`, `MCPSERVED_ADB_SERIAL`, and the rest, see
@@ -39,6 +39,6 @@ The same `.mcp.json` also works as a project-scoped config: with
 | `mcp-bundle-release.yml` | `mcp-v*` | `mcpserved-mcp.tgz` and `.sha256` to the tag's release and to `mcp-latest`. |
 | `skill-bundle-release.yml` | `skill-v*` | `android-avd-mcpserved.zip` and `.sha256` to the tag's release and to `skill-latest`. |
 
-Both run on GitHub-hosted runners and work unchanged in forks. A tag on a commit
+Both run on GitHub-hosted runners. A tag on a commit
 whose message contains `[skip ci]` does not trigger them; run the workflow by
 hand and give it the tag.
