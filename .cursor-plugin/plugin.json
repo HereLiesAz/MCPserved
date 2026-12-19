@@ -1,0 +1,8 @@
+{
+  "name": "mcpserved",
+  "version": "0.10.12",
+  "description": "Observe and control an authorized Android device over MCP.",
+  "author": { "name": "HereLiesAz" },
+  "skills": "./.agents/skills",
+  "mcpServers": "./.mcp.json"
+}
