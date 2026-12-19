@@ -25,3 +25,5 @@ class_name = "RelayRoom"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RelayRoom"]
+# relay/cloudflare/wrangler.toml
+name = 'mcpserved'
