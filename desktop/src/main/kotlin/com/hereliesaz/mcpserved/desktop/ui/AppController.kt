@@ -266,6 +266,9 @@ class AppController(private val scope: CoroutineScope) {
                         RelaySettings.save(RelaySettings(result.wssUrl, RelaySettings.load()?.epoch ?: 0))
                         relayUrl = result.wssUrl
                         derivedRelayRoom()?.let { relayRoom = it }
+                        // A QR already on screen predates the relay; show the one that carries it,
+                        // keeping the same pending identity so the listener stays valid.
+                        if (!paired) deviceQr = PairingFlow.withRelay(deviceQr, result.wssUrl)
                         relayStatus = "Relay ready: ${result.wssUrl}"
                     }
                     is RelayDeployer.Result.Failure -> relayStatus = result.message

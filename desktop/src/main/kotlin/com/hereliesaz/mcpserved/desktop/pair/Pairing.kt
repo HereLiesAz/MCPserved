@@ -81,12 +81,19 @@ object PairingFlow {
             relayUrl?.let { Crypto.b64Url(it.toByteArray()) },
         ).joinToString(":")
 
+    /** The same pending identity and token, with a relay address added to the QR it shows. */
+    fun withRelay(identity: Identity, relayUrl: String): Identity {
+        val host = identity.qr.split(":")[3]
+        return identity.copy(qr = qrFor(identity.keyPair.publicKey, host, identity.token, relayUrl))
+    }
+
     /**
      * Persists the pairing from a [PairingResponder.Submission] already
      * verified against [identity]'s token, using the same keypair the QR
      * already showed.
      */
     fun completeAuto(identity: Identity, submission: PairingResponder.Submission): Result {
+        com.hereliesaz.mcpserved.desktop.cloudflare.RelaySettings.resetEpoch()
         ConfigStore.save(
             StoredConfig(
                 deviceId = submission.deviceId,
@@ -109,6 +116,7 @@ object PairingFlow {
         require(parts.size == 4 && parts[0] == "mcpserved" && parts[1] == "2") {
             "that is not an MCPserved v2 pairing payload"
         }
+        com.hereliesaz.mcpserved.desktop.cloudflare.RelaySettings.resetEpoch()
 
         val deviceId = parts[2]
         val devicePublicKey = Crypto.unb64Url(parts[3])

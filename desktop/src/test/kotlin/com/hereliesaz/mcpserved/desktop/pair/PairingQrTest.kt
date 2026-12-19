@@ -18,3 +18,17 @@ class PairingQrTest {
         assertEquals("wss://mcpserved-relay.ada.workers.dev", String(java.util.Base64.getUrlDecoder().decode(parts[6])))
     }
 }
+
+class PairingRelayRefreshTest {
+    @Test fun addsTheRelayToAPendingQrWithoutChangingItsIdentity() {
+        val kp = com.hereliesaz.mcpserved.desktop.crypto.Crypto.generateKeyPair()
+        val token = ByteArray(16) { 3 }
+        val before = PairingFlow.Identity(kp, token, PairingFlow.qrFor(kp.publicKey, "192.168.1.5", token, null))
+        val after = PairingFlow.withRelay(before, "wss://r.ada.workers.dev")
+        assertEquals(6, before.qr.split(":").size)
+        assertEquals(7, after.qr.split(":").size)
+        assertEquals(before.qr.split(":").take(6), after.qr.split(":").take(6))
+        assertSame(before.keyPair, after.keyPair)
+        assertArrayEquals(before.token, after.token)
+    }
+}

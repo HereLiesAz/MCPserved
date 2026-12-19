@@ -59,6 +59,9 @@ class RelayToken(ctx: Context) {
         value()
     }
 
+    /** A new pairing derives from a new secret, so the rotation counter starts over (the desktop does the same). */
+    fun resetEpoch() = synchronized(LOCK) { prefs.edit().putInt(KEY_EPOCH, 0).apply() }
+
     /** The rotation counter folded into the derived room. */
     fun epoch(): Int = prefs.getInt(KEY_EPOCH, 0)
 

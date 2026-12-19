@@ -25,6 +25,15 @@ data class RelaySettings(val url: String, val epoch: Int = 0) {
             Files.writeString(path, json.encodeToString(serializer(), settings))
         }
 
+        /**
+         * A new pairing starts a fresh derivation on both ends, so the rotation epoch goes back
+         * to zero (the phone does the same when it pairs). Without this a phone that had rotated
+         * its room would land in a different room than the desktop after re-pairing.
+         */
+        fun resetEpoch(path: Path = defaultPath) {
+            load(path)?.takeIf { it.epoch != 0 }?.let { save(it.copy(epoch = 0), path) }
+        }
+
         /** A Worker's `https://` address as the `wss://` URL the relay clients dial. */
         fun wssFrom(workerUrl: String): String = "wss://" + workerUrl.removePrefix("https://").trimEnd('/')
     }
