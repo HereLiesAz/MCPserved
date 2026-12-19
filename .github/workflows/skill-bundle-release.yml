@@ -1,0 +1,35 @@
+# Publishes the android-avd-mcpserved skill as a standalone zip. GitHub-hosted
+# runner only; works unchanged in forks (github.repository). Note: a tag on a
+# commit whose message contains "[skip ci]" will not trigger this; use the
+# manual "Run workflow" button with the tag instead.
+name: Release skill bundle
+on:
+  push:
+    tags: ["skill-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Versioned tag to publish (e.g. skill-v1.0.0)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package
+        run: |
+          test -f .agents/skills/android-avd-mcpserved/SKILL.md
+          (cd .agents/skills && zip -qr ../../android-avd-mcpserved.zip android-avd-mcpserved)
+          sha256sum android-avd-mcpserved.zip > android-avd-mcpserved.zip.sha256
+      - name: Publish versioned release and rolling skill-latest
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "android-avd-mcpserved skill bundle." --latest=false --target "$GITHUB_SHA"
+          gh release upload "$TAG" android-avd-mcpserved.zip android-avd-mcpserved.zip.sha256 --clobber
+          gh release view skill-latest >/dev/null 2>&1 || gh release create skill-latest --title "skill-latest" --notes "Rolling pointer; updated on every skill-v* release." --latest=false --target "$GITHUB_SHA"
+          gh release upload skill-latest android-avd-mcpserved.zip android-avd-mcpserved.zip.sha256 --clobber

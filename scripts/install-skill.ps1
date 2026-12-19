@@ -3,7 +3,6 @@ param(
     [ValidateSet("Global", "Project")]
     [string]$Scope = "Global",
     [string]$TargetRepo = (Get-Location).Path,
-    [ValidateSet("all", "agents", "claude", "cursor", "windsurf")]
     [string[]]$Hosts = @("all"),
     [switch]$FromGitHub,
     [string]$RepoSlug = "HereLiesAz/MCPserved",
@@ -12,13 +11,21 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# `-File ... -Hosts a,b` arrives as one string "a,b"; accept both forms.
+$Hosts = @($Hosts | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($h in $Hosts) {
+    if ($h -notin @("all", "agents", "claude", "cursor", "windsurf")) {
+        throw "Unknown host '$h' (expected all, agents, claude, cursor, windsurf)."
+    }
+}
+
 $tempRoot = $null
 try {
     if ($FromGitHub) {
         $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("mcpserved-skill-" + [guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
         $zipPath = Join-Path $tempRoot "repo.zip"
-        $zipUrl = "https://github.com"
+        $zipUrl = "https://github.com/$RepoSlug/archive/refs/heads/$Branch.zip"
         Write-Host "Downloading $zipUrl ..."
         Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath
         Expand-Archive -Path $zipPath -DestinationPath $tempRoot -Force

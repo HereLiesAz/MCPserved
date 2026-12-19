@@ -36,7 +36,7 @@ jobs:
           cd .. && sha256sum mcpserved-mcp.tgz > mcpserved-mcp.tgz.sha256
       - name: Publish versioned release and rolling mcp-latest
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "MCP server bundle for the MCPserved plugin." --target "$GITHUB_SHA"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --latest=false --notes "MCP server bundle for the MCPserved plugin." --target "$GITHUB_SHA"
           gh release upload "$TAG" mcpserved-mcp.tgz mcpserved-mcp.tgz.sha256 --clobber
           gh release view mcp-latest >/dev/null 2>&1 || gh release create mcp-latest --title "mcp-latest" --notes "Rolling pointer used by the plugin; updated on every mcp-v* release." --latest=false --target "$GITHUB_SHA"
           gh release upload mcp-latest mcpserved-mcp.tgz mcpserved-mcp.tgz.sha256 --clobber
