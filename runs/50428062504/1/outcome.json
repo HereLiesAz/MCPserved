@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/MCPserved",
+  "repository_id": "1305527054",
+  "workflow_path": ".github/workflows/desktop.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50428062504",
+  "attempt": "1",
+  "created_at": "2026-12-19T01:52:51Z",
+  "conclusion": "failure",
+  "target_sha": "29d6cbcdf42f540853374d273c00fefdda69aa7a",
+  "target_ref": "claude/relay-autosetup",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 186195,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 186195,
+        "sha": "673f6ccdc366c6edc849bd3c7d45782ec3bead43"
+      }
+    ]
+  }
+}
