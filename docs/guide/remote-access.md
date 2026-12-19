@@ -191,6 +191,37 @@ how the address was obtained differs.
 
 ## Path 4: relay, for everything else
 
+### Automatic setup from the desktop app
+
+Pair the phone, open **Devices → Relay** and press **Set up my own relay**. The
+app does the rest:
+
+1. **One-click sign-in** (when the build has MCPserved's Cloudflare OAuth client): a browser
+   window opens, you approve once, and the app deploys through Cloudflare's API. No Node,
+   no code to type.
+2. **Fallback sign-in** (no client registered in this build): uses a Node 20+ already on
+   the machine, or downloads a pinned, checksum-verified portable Node into MCPserved's own
+   data folder (nothing system-wide, no admin rights, deleting the folder removes it), then
+   runs `wrangler login --device`. You approve the code shown in the app.
+3. Either way it deploys the bundled relay Worker to **your own** Cloudflare account and
+   saves its `wss://` address. The approval is the only manual step.
+
+The room is not a token to copy: phone and desktop each derive it from the pairing
+secret (HKDF over the X25519 shared secret), so they reach the same room on their
+own. The relay sees only that one-way value. The address reaches the phone in the
+next pairing QR (the phone only stores it; turning **Dial out to a relay** on stays
+your choice). Rotating the room on the phone changes its derivation, so pair again
+to move the desktop to the new room.
+
+Limits worth knowing: a Cloudflare login with more than one account stops with a
+message asking you to choose one, and an account with no `workers.dev` address yet
+must create one once in the Cloudflare dashboard. This flow has been checked piece
+by piece (Node download and checksum, `wrangler` running from the private Node,
+sign-in code parsing, PKCE against the RFC vector, the REST deploy sequencing in tests)
+but a full deploy against a live account has not yet been run.
+
+### Manual setup
+
 Turn on **Dial out to a relay**, set a relay URL, and copy the room token —
 all on the same screen. The device opens one outbound WebSocket connection to
 that URL and dials the sealed-frame protocol over it, playing the same
@@ -206,6 +237,9 @@ MCPSERVED_RELAY_ROOM=<room token from the app> \
 mcpserved install claude-code
 # or: claude mcp add mcpserved -s user -- npx -y mcpserved
 ```
+
+Once the phone is paired, `MCPSERVED_RELAY_ROOM` is optional (the room is derived),
+and `MCPSERVED_RELAY_URL` falls back to the address Set up my own relay saved.
 
 `mcpserved install`/`connect` bake these into the registered host config the
 same way they already bake in `MCPSERVED_MODE=adb`, so this is a one-time

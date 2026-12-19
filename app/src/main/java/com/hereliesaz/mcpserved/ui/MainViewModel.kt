@@ -886,6 +886,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val payload = Pairing.QrPayload.decode(scanned) ?: return false
         val ok = pairing.completePairing(payload.devicePublicKey)
         _isPaired.value = pairing.isPaired
+        relayToken.resetEpoch()
+        _relayRoomToken.value = relayToken.value() // derived from the new pairing
         return ok
     }
 
@@ -902,6 +904,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             result.onSuccess {
                 pairing.completePairing(request.desktopPublicKey)
                 _isPaired.value = pairing.isPaired
+                relayToken.resetEpoch()
+                _relayRoomToken.value = relayToken.value() // derived from the new pairing
+                // The desktop's own relay address rides in the QR. Only the address is
+                // stored: turning relay on stays a separate, disclosed choice.
+                request.relayUrl?.takeIf { remoteAccess.relayUrl.isBlank() }?.let { setRelayUrl(it) }
                 _pairPushStatus.value = PairPushStatus.Idle
             }.onFailure { e ->
                 _pairPushStatus.value = PairPushStatus.Failed(e.message ?: "couldn't reach the desktop")
@@ -918,6 +925,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun rotateIdentity() {
         _pairPayload.value = pairing.rotateIdentity().encode()
         _isPaired.value = false
+        _relayRoomToken.value = relayToken.value()
     }
 
     /**

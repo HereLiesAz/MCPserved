@@ -24,6 +24,8 @@ import java.security.SecureRandom
  * off the device than it needs to be.
  */
 class RelayToken(ctx: Context) {
+    private val appContext = ctx.applicationContext
+
 
     private val prefs by lazy {
         val key = MasterKey.Builder(ctx)
@@ -38,11 +40,30 @@ class RelayToken(ctx: Context) {
         )
     }
 
-    /** The current room token, minting one on first read. */
-    fun value(): String = synchronized(LOCK) { prefs.getString(KEY_TOKEN, null) ?: mint() }
+    /**
+     * The room to dial. Once paired this is derived from the pairing secret (plus the
+     * rotation [epoch]) so the desktop reaches the same room on its own; before pairing
+     * there is no desktop to agree with, so a random token stands in.
+     */
+    fun value(): String = synchronized(LOCK) {
+        Pairing(appContext).relayRoom(epoch()) ?: (prefs.getString(KEY_TOKEN, null) ?: mint())
+    }
 
-    /** Mints a fresh token. Any relay room paired under the old one goes cold. */
-    fun rotate(): String = synchronized(LOCK) { mint() }
+    /**
+     * Moves to a fresh room. Anything still in the old one goes cold. When paired, the
+     * desktop learns the new epoch the next time it is paired again.
+     */
+    fun rotate(): String = synchronized(LOCK) {
+        prefs.edit().putInt(KEY_EPOCH, epoch() + 1).apply()
+        mint()
+        value()
+    }
+
+    /** A new pairing derives from a new secret, so the rotation counter starts over (the desktop does the same). */
+    fun resetEpoch() = synchronized(LOCK) { prefs.edit().putInt(KEY_EPOCH, 0).apply() }
+
+    /** The rotation counter folded into the derived room. */
+    fun epoch(): Int = prefs.getInt(KEY_EPOCH, 0)
 
     private fun mint(): String {
         val raw = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -53,6 +74,7 @@ class RelayToken(ctx: Context) {
 
     private companion object {
         const val KEY_TOKEN = "room_token"
+        const val KEY_EPOCH = "room_epoch"
         val LOCK = Any()
     }
 }
