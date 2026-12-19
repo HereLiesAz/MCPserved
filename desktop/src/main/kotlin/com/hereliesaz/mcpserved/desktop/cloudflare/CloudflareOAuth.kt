@@ -105,8 +105,12 @@ class CloudflareOAuth(
         const val REDIRECT_PATH = "/cloudflare/callback"
         const val REDIRECT_URI = "http://127.0.0.1:$REDIRECT_PORT$REDIRECT_PATH"
 
-        /** The least that deploys one Worker: edit Workers, and read the account to find it. */
-        val SCOPES = listOf("workers-platform.write", "account.read")
+        /**
+         * The least that deploys one Worker: edit Worker scripts, and read account settings and
+         * memberships to find the account. Names confirmed against the registered client (the
+         * authorization endpoint rejects any scope the client does not allow).
+         */
+        val SCOPES = listOf("workers-scripts.edit", "account-settings.read", "memberships.read")
 
         fun newPkce(random: SecureRandom = SecureRandom()): Pkce {
             // Cloudflare's docs warn a challenge starting with '-' or '_' can break URL parsing.

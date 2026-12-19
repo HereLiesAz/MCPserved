@@ -11,7 +11,7 @@ OAuth client that belongs to the project. Until its id is set, builds fall back 
 | Grant type | `authorization_code` |
 | Token endpoint auth | `none` (public client, PKCE S256 is required) |
 | Redirect URI | `http://127.0.0.1:19284/cloudflare/callback` |
-| Scopes | `workers-platform.write`, `account.read` (confirm names with `GET /client/v4/oauth/scopes`) |
+| Scopes | `workers-scripts.edit`, `account-settings.read`, `memberships.read` (required); `workers-observability.read` and `workers-tail.read` (optional, for debugging) |
 | Visibility | **public** (permanent; needs a verified client URL domain, a logo and a client name) |
 
 Cloudflare supports only Authorization Code for self-managed third-party clients; the device
@@ -25,12 +25,18 @@ without Node.
    *OAuth Clients Write*.
 2. Verify the client URL's domain, then **Change visibility** to public.
 3. Put the client id in `desktop/src/main/resources/cloudflare-oauth.properties`
-   (`client_id=...`). It is public by design; there is no secret.
+   (`client_id=...`). It is public by design; there is no secret. It is set to the registered
+   client, `69203f83398d5c6d44df1b293c4cf4df`.
 4. Run the relay setup once against a real account and confirm the scopes are sufficient.
    Adjust `CloudflareOAuth.SCOPES` if Cloudflare asks for more.
 
-## Not verified
+## Verified, and not
 
-The authorization and token endpoints and the flow are taken from Cloudflare's documentation
-(`https://dash.cloudflare.com/oauth2/auth` and `/oauth2/token`); nothing here has been run
-against a registered client yet.
+Checked against the live authorization endpoint without signing in: the client exists (a
+made-up id returns `invalid_client`), the loopback redirect URI is accepted, and each scope
+above is allowed (a scope the client lacks returns `invalid_scope`). The client is currently
+private, so only members of the owning account can authorize it.
+
+Not yet run: the browser approval, the token exchange, and the REST deploy against a real
+account. Do that once before making the client public, and tighten any extra scopes first
+(public visibility is permanent).
