@@ -5,7 +5,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hereliesaz.mcpserved.desktop.adb.Adb
+import com.hereliesaz.mcpserved.desktop.cloudflare.NodeRuntime
+import com.hereliesaz.mcpserved.desktop.cloudflare.RelayDeployer
+import com.hereliesaz.mcpserved.desktop.cloudflare.RelaySettings
+import com.hereliesaz.mcpserved.desktop.cloudflare.WranglerRunner
 import com.hereliesaz.mcpserved.desktop.config.ConfigStore
+import com.hereliesaz.mcpserved.desktop.crypto.Crypto
 import com.hereliesaz.mcpserved.desktop.discovery.DesktopAdvertiser
 import com.hereliesaz.mcpserved.desktop.discovery.DeviceDiscovery
 import com.hereliesaz.mcpserved.desktop.discovery.DiscoveredDevice
@@ -204,6 +209,60 @@ class AppController(private val scope: CoroutineScope) {
     var directPort by mutableStateOf(ConfigStore.DEFAULT_PORT.toString())
     var relayUrl by mutableStateOf("")
     var relayRoom by mutableStateOf("")
+    var relayStatus by mutableStateOf("")
+        private set
+    var relayDeviceCode by mutableStateOf<String?>(null)
+        private set
+    var relayDeploying by mutableStateOf(false)
+        private set
+
+    /** The room this pairing implies; the same value the phone computes on its own. */
+    private fun derivedRelayRoom(): String? = ConfigStore.tryLoad()?.let {
+        Crypto.relayRoom(it.serverPrivateKey, it.devicePublicKey, RelaySettings.load()?.epoch ?: 0)
+    }
+
+    /** Pre-fills the relay fields from what Set up relay saved and from the pairing. */
+    fun fillRelayDefaults() {
+        if (relayUrl.isBlank()) RelaySettings.load()?.let { relayUrl = it.url }
+        if (relayRoom.isBlank()) derivedRelayRoom()?.let { relayRoom = it }
+    }
+
+    /**
+     * Deploys the relay to the user's own Cloudflare account: gets Node if the machine has
+     * none, has the user approve a Cloudflare sign-in in the browser, uploads the bundled
+     * Worker, then saves the address and fills the fields. No token or room to copy.
+     */
+    fun setUpRelay() {
+        if (relayDeploying) return
+        scope.launch {
+            onMain { relayDeploying = true; relayDeviceCode = null; relayStatus = "Starting…" }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tooling = NodeRuntime().ensure { msg -> scope.launch { onMain { relayStatus = msg } } }
+                    RelayDeployer(
+                        WranglerRunner(tooling),
+                        { javaClass.getResource("/relay/worker.js")!!.readText() },
+                    ).deploy(
+                        onStatus = { msg -> scope.launch { onMain { relayStatus = msg } } },
+                        onDeviceCode = { _, code -> scope.launch { onMain { relayDeviceCode = code } } },
+                    )
+                }.getOrElse { RelayDeployer.Result.Failure(it.message ?: "Relay setup failed.") }
+            }
+            onMain {
+                relayDeploying = false
+                relayDeviceCode = null
+                when (result) {
+                    is RelayDeployer.Result.Success -> {
+                        RelaySettings.save(RelaySettings(result.wssUrl, RelaySettings.load()?.epoch ?: 0))
+                        relayUrl = result.wssUrl
+                        derivedRelayRoom()?.let { relayRoom = it }
+                        relayStatus = "Relay ready: ${result.wssUrl}"
+                    }
+                    is RelayDeployer.Result.Failure -> relayStatus = result.message
+                }
+            }
+        }
+    }
 
     /** A selected transport is explicit; no alternate backend is substituted on failure. */
     private fun selectedLaunch(): Hosts.Launch {

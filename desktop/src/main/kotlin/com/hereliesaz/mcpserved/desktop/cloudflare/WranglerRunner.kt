@@ -17,6 +17,7 @@ class WranglerRunner(
             putAll(env)
             put("NO_COLOR", "1")
             put("WRANGLER_SEND_METRICS", "false")
+            put("WRANGLER_HIDE_BANNER", "true")
             if (tooling.source == NodeRuntime.Tooling.Source.PORTABLE) {
                 val sep = if (NodeRuntime.isWindows(os)) ";" else ":"
                 put("PATH", tooling.bin.toString() + sep + (get("PATH") ?: ""))

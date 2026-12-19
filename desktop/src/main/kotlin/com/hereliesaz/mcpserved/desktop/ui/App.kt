@@ -288,7 +288,7 @@ private fun DevicesScreen(controller: AppController) {
                 if (controller.connectionMethod == method) {
                     FilledTonalButton(onClick = {}, enabled = false) { Text(method) }
                 } else {
-                    OutlinedButton(onClick = { controller.connectionMethod = method }, enabled = !controller.busy) { Text(method) }
+                    OutlinedButton(onClick = { controller.connectionMethod = method; if (method == "Relay") controller.fillRelayDefaults() }, enabled = !controller.busy) { Text(method) }
                 }
             }
         }
@@ -299,6 +299,19 @@ private fun DevicesScreen(controller: AppController) {
             OutlinedTextField(controller.directPort, { controller.directPort = it },
                 label = { Text("Control port") }, singleLine = true, enabled = !controller.busy)
         } else if (controller.connectionMethod == "Relay") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { controller.setUpRelay() }, enabled = !controller.busy && !controller.relayDeploying) {
+                    Text("Set up my own relay")
+                }
+                if (controller.relayDeploying) {
+                    Spacer(Modifier.width(12.dp))
+                    CircularProgressIndicator(Modifier.size(20.dp))
+                }
+            }
+            controller.relayDeviceCode?.let {
+                Text("Cloudflare sign-in code: $it", style = MaterialTheme.typography.titleMedium)
+            }
+            if (controller.relayStatus.isNotBlank()) Text(controller.relayStatus, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(controller.relayUrl, { controller.relayUrl = it },
                 label = { Text("Relay URL (wss://…)") }, singleLine = true,
                 enabled = !controller.busy, modifier = Modifier.fillMaxWidth())
