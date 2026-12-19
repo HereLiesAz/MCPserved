@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/MCPserved",
+  "repository_id": "1305527054",
+  "workflow_path": ".github/workflows/merged-build.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50430084802",
+  "attempt": "1",
+  "created_at": "2026-12-19T02:12:04Z",
+  "conclusion": "cancelled",
+  "target_sha": "6ec9eb70a52456a31fb3b98547a637e373734ba7",
+  "target_ref": "claude/relay-autosetup",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 12322,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 12322,
+        "sha": "81a48c121665c1bf3bea123d91905993068b00d2"
+      }
+    ]
+  }
+}
