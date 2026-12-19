@@ -52,6 +52,10 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.hereliesaz.mcpserved.desktop.hosts.Hosts
+import com.hereliesaz.mcpserved.desktop.avd.AvdHostScreen
+import com.hereliesaz.mcpserved.desktop.avd.AvdStackController
+import com.hereliesaz.mcpserved.desktop.avd.resolveBundledScriptsDir
+
 
 /**
  * The desktop app window.
@@ -75,7 +79,14 @@ fun launchGui() = application {
         onDispose { indicator?.close() }
     }
     val state = rememberWindowState(width = 1000.dp, height = 720.dp)
-    Window(
+    val avdController = remember {
+    AvdStackController(
+        scriptsDir = resolveBundledScriptsDir(),
+        onLog = { line -> println("[avd-host] $line") }
+    )
+}
+
+Window(
         onCloseRequest = { if (indicatorReady) windowVisible = false else exitApplication() },
         visible = windowVisible,
         title = "MCPserved",
@@ -96,6 +107,7 @@ fun launchGui() = application {
                             Tab.Devices -> DevicesScreen(controller)
                             Tab.Pair -> PairScreen(controller)
                             Tab.Hosts -> HostsScreen(controller)
+                            Tab.AvdHost -> AvdHostScreen(avdController)
                             Tab.Log -> LogScreen(controller)
                         }
                     }
@@ -132,6 +144,12 @@ private fun Rail(controller: AppController) {
             onClick = { controller.selectedTab = Tab.Hosts },
             icon = { Text("⚡") },
             label = { Text("AI Hosts") },
+        )
+                NavigationRailItem(
+            selected = controller.selectedTab == Tab.AvdHost,
+            onClick = { controller.selectedTab = Tab.AvdHost },
+            icon = { Text("▶") },
+            label = { Text("AVD Host") },
         )
         NavigationRailItem(
             selected = controller.selectedTab == Tab.Log,

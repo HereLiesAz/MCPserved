@@ -45,6 +45,7 @@ enum class Tab(val label: String) {
     Devices("Devices"),
     Pair("Pair"),
     Hosts("AI Hosts"),
+    AvdHost("AVD Host"),
     Log("Log"),
 }
 
