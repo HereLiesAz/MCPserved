@@ -1,0 +1,11 @@
+{
+  "name": "mcpserved",
+  "owner": { "name": "HereLiesAz" },
+  "plugins": [
+    {
+      "name": "mcpserved",
+      "source": "./",
+      "description": "Android device control over MCP, with the android-avd-mcpserved skill."
+    }
+  ]
+}

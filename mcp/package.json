@@ -12,7 +12,8 @@
     "start": "node dist/index.js",
     "pair": "node dist/index.js pair",
     "test": "npm run build && node --test dist/*.test.js",
-    "duplex": "node dist/duplex-server.js"
+    "duplex": "node dist/duplex-server.js",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.4",
@@ -27,5 +28,9 @@
   },
   "engines": {
     "node": ">=20"
-  }
+  },
+  "files": [
+    "dist",
+    "!dist/*.test.*"
+  ]
 }

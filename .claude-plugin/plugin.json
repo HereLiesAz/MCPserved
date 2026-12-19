@@ -1,0 +1,10 @@
+{
+  "name": "mcpserved",
+  "version": "0.10.12",
+  "description": "Observe and control an authorized Android device over MCP (adb or the paired on-device app), plus the android-avd-mcpserved skill.",
+  "author": { "name": "HereLiesAz" },
+  "homepage": "https://github.com/HereLiesAz/MCPserved",
+  "repository": "https://github.com/HereLiesAz/MCPserved",
+  "skills": "./.agents/skills",
+  "mcpServers": "./.mcp.json"
+}
