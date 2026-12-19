@@ -7,6 +7,7 @@
 //   B. bundled Node server     (<plugin>/mcp, built on first run; needs node>=20 + npm)
 //   C. released Node bundle    (GitHub release asset mcpserved-mcp.tgz, fetched on first run)
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -14,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const data = process.env.CLAUDE_PLUGIN_DATA || join(tmpdir(), "mcpserved-plugin");
-const repo = process.env.MCPSERVED_REPO || "HereLiesAz/MCPserved";
+const repo = process.env.MCPSERVED_REPO || "HereLiesAz/MCPserved"; // the public project; override for a fork
 const win = platform() === "win32";
 const log = (m) => process.stderr.write(`[mcpserved-plugin] ${m}\n`);
 
@@ -62,13 +63,18 @@ async function releasedBundle() {
   const dir = join(data, "mcp-release");
   const entry = join(dir, "dist", "index.js");
   if (existsSync(entry)) return entry;
-  const url = `https://github.com/${repo}/releases/latest/download/mcpserved-mcp.tgz`;
+  const url = `https://github.com/${repo}/releases/download/mcp-latest/mcpserved-mcp.tgz`;
   log(`downloading ${url}`);
   const res = await fetch(url, { redirect: "follow" });
   if (!res.ok) { log(`download failed: HTTP ${res.status}`); return null; }
+  const buf = Buffer.from(await res.arrayBuffer());
+  const sumRes = await fetch(`${url}.sha256`, { redirect: "follow" });
+  const want = sumRes.ok ? (await sumRes.text()).trim().split(/\s+/)[0].toLowerCase() : "";
+  const got = createHash("sha256").update(buf).digest("hex");
+  if (!want || want !== got) { log("checksum missing or mismatched; refusing to run the download"); return null; }
   mkdirSync(dir, { recursive: true });
   const tgz = join(dir, "bundle.tgz");
-  writeFileSync(tgz, Buffer.from(await res.arrayBuffer()));
+  writeFileSync(tgz, buf);
   if (!run("tar", ["-xzf", tgz, "--strip-components=1", "-C", dir])) return null;
   if (!run("npm", ["install", "--omit=dev", "--no-audit", "--no-fund"], dir)) return null;
   return existsSync(entry) ? entry : null;
