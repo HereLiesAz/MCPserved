@@ -22,11 +22,15 @@ No env vars, no wrangler, nothing of the owner's involved. GitHub needs nothing
 - [ ] Pairing payload gains an optional `relay` field; old clients ignore it.
 
 ## Work
+- [ ] 0. Node bootstrap (decided): if no usable Node >= 20 is found, download the official
+      portable Node (pinned LTS, SHA-256 checked against nodejs.org SHASUMS) into MCPserved's
+      own app-data dir. No admin rights, no PATH edits, nothing system-wide, fully removable.
+      Used only to run wrangler. Same helper can serve the plugin launcher later.
 - [ ] 1. Extract the deploy logic (account, subdomain, upload, route) to shared Kotlin
       (shared/ module exists) with unit tests against a fake Cloudflare API.
 - [ ] 2. Desktop: "Set up relay" on Devices/Set up. Runs `wrangler login --device`, shows
       the code, deploys, progress and errors in plain words. API-token paste as fallback
-      (stored in the OS credential store). Installs nothing without asking.
+      (stored in the OS credential store). Node bootstrap is automatic (step 0).
 - [ ] 3. Pairing: carry relay URL desktop->phone (QR) and room phone<->desktop;
       desktop persists them and passes them to `mcpserved install` automatically.
 - [ ] 4. AI Hosts install writes MODE/URL/ROOM itself; remove the copy-paste env-var string.
