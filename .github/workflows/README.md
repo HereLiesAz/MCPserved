@@ -11,7 +11,9 @@ A grey unknown badge means no recorded outcome. No logs are stored in this READM
 | Workflow | Execution | Outcome |
 | --- | --- | --- |
 | Build Desktop Executables | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fdesktop.yml)](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fdesktop.yml&view=run) |
+| Release MCP bundle | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fmcp-bundle-release.yml)](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fmcp-bundle-release.yml&view=run) |
 | Merged Build &amp; Release | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fmerged-build.yml)](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fmerged-build.yml&view=run) |
+| Release skill bundle | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fskill-bundle-release.yml)](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fskill-bundle-release.yml&view=run) |
 | Deploy static content to Pages | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fstatic.yml)](https://workflows.hereliesaz.workers.dev/outcome/1305527054?workflow=.github%2Fworkflows%2Fstatic.yml&view=run) |
 
 <!-- central-workflow-outcomes:end -->
