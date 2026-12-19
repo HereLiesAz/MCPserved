@@ -9,18 +9,24 @@ No env vars, no wrangler, nothing of the owner's involved. GitHub needs nothing
 - [ ] Room token: derive it from the pairing key (HKDF) so phone and desktop agree
       with zero transfer. Existing pairings keep their random token and send it back
       once, in the pairing reply. (Recommended.)
-- [ ] Cloudflare auth: Cloudflare offers third parties no OAuth for Workers deploys;
-      `wrangler login` uses wrangler's own client id, and reusing it is unsupported.
-      Plan instead: (a) open Cloudflare's pre-filled "create API token" page with
-      the exact permissions, user pastes once; (b) if `wrangler` is on PATH, offer
-      `wrangler login` + deploy as the browser-sign-in path.
+- [ ] Cloudflare auth (corrected: Cloudflare DOES support OAuth for this):
+      Primary = `wrangler login --device` (OAuth device grant; browser approve, no local
+      callback port), then `wrangler auth token --json` yields a refreshed OAuth token
+      (cfoat_...) for the existing REST deployer, or run `wrangler deploy` directly.
+      Needs Node/npx on the machine; the user's own account, nothing of the owner's.
+      Fallback (phone, or no Node) = pre-filled API-token page, paste once.
+      Optional later: an official MCPserved OAuth client (Cloudflare "self-managed OAuth",
+      authorization_code, scope workers-platform.write, needs a verified domain). That
+      registers the project's identity in the owner's account, so it needs an explicit
+      decision and a per-fork override. Not planned by default.
 - [ ] Pairing payload gains an optional `relay` field; old clients ignore it.
 
 ## Work
 - [ ] 1. Extract the deploy logic (account, subdomain, upload, route) to shared Kotlin
       (shared/ module exists) with unit tests against a fake Cloudflare API.
-- [ ] 2. Desktop: "Set up relay" on Devices/Set up. Token page deep link, paste, deploy,
-      progress, errors in plain words. Token stored in the OS credential store.
+- [ ] 2. Desktop: "Set up relay" on Devices/Set up. Runs `wrangler login --device`, shows
+      the code, deploys, progress and errors in plain words. API-token paste as fallback
+      (stored in the OS credential store). Installs nothing without asking.
 - [ ] 3. Pairing: carry relay URL desktop->phone (QR) and room phone<->desktop;
       desktop persists them and passes them to `mcpserved install` automatically.
 - [ ] 4. AI Hosts install writes MODE/URL/ROOM itself; remove the copy-paste env-var string.
@@ -31,4 +37,5 @@ No env vars, no wrangler, nothing of the owner's involved. GitHub needs nothing
 - [ ] 7. Docs: remote-access.md, relay/cloudflare/README.md, README, plus regression tests.
 
 ## Not possible, so not promised
-- Creating a Cloudflare account for the user, or skipping their consent step.
+- Creating a Cloudflare account for the user, or skipping their consent step (the OAuth
+  approval is that step; everything after it is scripted).
