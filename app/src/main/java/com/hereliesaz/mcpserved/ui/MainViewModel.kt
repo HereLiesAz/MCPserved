@@ -681,6 +681,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshApps()
     }
 
+    /** Grants the same [scopes] to every package in [pkgs] with one list refresh, for the Add apps picker. */
+    fun grantMany(pkgs: Collection<String>, scopes: Set<Scope>, ttlSec: Int?) = viewModelScope.launch {
+        if (scopes.isEmpty()) return@launch
+        val expires = ttlSec?.let { System.currentTimeMillis() + it * 1000L }
+        pkgs.forEach { store.put(Grant(pkg = it, scopes = scopes, expiresAtEpochMs = expires)) }
+        refreshApps()
+    }
+
     fun revokeAll() = viewModelScope.launch {
         store.revokeAll()
         refreshApps()

@@ -122,32 +122,31 @@ carries the fastest revocation controls:
 
 ## Per-package grants and scopes
 
-`GrantsScreen` is the security model in its entirety. There is **no denylist** of
-sensitive applications — a denylist enumerates badness and is wrong the moment
-something is installed or rebranded. Nothing is reachable until it appears in the
-grant table with a scope; an empty table renders the whole service inert, which is
-the correct resting state. Granted packages sort to the top.
+`GrantsScreen` is the security model in its entirety, laid out like a launcher folder.
+There is **no denylist** of sensitive applications — a denylist enumerates badness and is
+wrong the moment something is installed or rebranded. Nothing is reachable until an app is in
+the folder with a scope; an empty folder renders the whole service inert, which is the
+correct resting state.
 
-Finding the right app in a list of everything installed is filtered several ways
-at once, all AND'd together (each individual chip group is OR'd within itself —
-picking two categories finds apps in *either*, not both):
+- **The folder** shows the authorized apps as icons. Tap one for its permissions
+  (scopes and duration); press and hold it for **Remove**. The last tile is **Add apps**.
+- **Add apps** opens a picker the way any launcher adds apps to a folder: search, tick
+  the apps, then press **Add**. At the bottom it states what the added apps may do
+  (**Observe**, **Interact**, **Type**, **Launch**, **Shell**; Observe, Interact, Type and
+  Launch are on by default) and for how long (one hour, or until removed), *before* anything
+  is granted. Picking and pressing Add is the explicit decision the model relies on.
+- **System apps** are hidden in the picker unless you switch **System apps** on, but a typed
+  search always reaches them, so Settings or the dialer are one search away.
+- **Kind of app** chips use the platform's own `android:appCategory` (Games, Social,
+  Productivity, and so on — the categories Play Store files an app under), read via
+  `ApplicationInfo.category`. Voluntary and far from universal, so most apps land in
+  "Uncategorized"; only categories some installed app declares appear as chips.
+- Each row also lists the sensitive OS permissions the app **currently holds** (Camera,
+  Microphone, Location, Contacts, SMS & phone, Storage & media, Calendar), not merely ones its
+  manifest declares wanting, so "what can already see my camera" is visible before you add it.
 
-- **Text search** — name or package, live on every keystroke.
-- **Granted** / **System** toggles.
-- **Scope** — apps currently holding a given scope.
-- **Kind of app** — the platform's own `android:appCategory` (Games, Social,
-  Productivity, and so on — the same categories Play Store itself files an app
-  under), read via `ApplicationInfo.category`. Voluntary and far from universal,
-  so most apps land in "Uncategorized"; only categories some installed app
-  actually declares appear as chips at all.
-- **Already has access to** — sensitive OS permissions (Camera, Microphone,
-  Location, Contacts, SMS & phone, Storage & media, Calendar) the app **currently
-  holds**, not merely ones its manifest declares wanting. Lets "what can already
-  see my camera" be asked directly rather than inferred from an app's name.
-
-Both of the last two read straight off `AppRow` (`MainViewModel.refreshApps`) —
-see `AppCategory.kt` for the category mapping and the curated permission-tag
-list.
+The list logic is `GrantsModel.kt` (unit-tested); the screen is `GrantsScreen.kt`. See
+`AppCategory.kt` for the category mapping and the curated permission-tag list.
 
 Scopes are individually selectable (not only presets):
 

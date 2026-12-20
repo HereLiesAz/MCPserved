@@ -120,9 +120,11 @@ written to `~/.config/mcpserved/pairing.json` on the desktop.
 
 - On **Status**, tap **Arm** to start the control service. It listens on the
   loopback port.
-- On **Grants**, tap a package and choose its scopes (`OBSERVE`, `INTERACT`,
-  `TYPE`, `LAUNCH`, `SHELL`) and an expiry. Nothing outside the grant table can
-  be observed or touched.
+- On **Grants**, tap **Add apps**, tick the apps you want a model to use, choose
+  what they may do (`OBSERVE`, `INTERACT`, `TYPE`, `LAUNCH`, `SHELL`) and for how
+  long, then press **Add**. They appear in the folder; tap one to change its
+  permissions or press and hold to remove it. Nothing outside the folder can be
+  observed or touched.
 
 ### 5. Run
 
