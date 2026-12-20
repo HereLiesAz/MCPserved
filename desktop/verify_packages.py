@@ -14,11 +14,56 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def run(*args, **kwargs):
     """Run a native extraction utility, propagating failures and timeouts."""
     return subprocess.run(args, check=True, timeout=180, **kwargs)
+
+
+# The live Quick Tunnel probe depends on a hosted runner reaching Cloudflare. Those
+# failures are transient and move between OS runners from run to run, so they are
+# retried; any other failure (a rejected request, a wrong response) is a real bug and
+# fails at once.
+TRANSIENT_MARKERS = (
+    "Network is unreachable", "UnknownHostException", "HttpConnectTimeoutException",
+    "HTTP connect timed out", "Connection reset", "Connection refused",
+    "Temporary failure in name resolution", "did not announce a Quick Tunnel URL",
+    "Quick Tunnel startup failed", "Quick Tunnel edge registration failed",
+)
+
+
+def is_transient(output):
+    """True when [output] looks like a network blip rather than a product failure."""
+    return any(marker in output for marker in TRANSIENT_MARKERS)
+
+
+def run_live_check(launcher, env, root, attempts=3, backoff=(20, 45),
+                   runner=subprocess.run, sleep=time.sleep):
+    """Run the live Quick Tunnel check, retrying only transient network failures."""
+    last = ""
+    for attempt in range(1, attempts + 1):
+        try:
+            live = runner(
+                [str(launcher), "host", "tunnel", "check-live"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                env=env, cwd=root, timeout=720,
+            )
+        except subprocess.TimeoutExpired:
+            last = "check-live timed out"
+        else:
+            if live.returncode == 0 and "Quick Tunnel live smoke passed" in live.stdout:
+                return live
+            last = f"{live.stdout} {live.stderr}"
+            if not is_transient(last):
+                raise RuntimeError(f"Packaged Quick Tunnel failed: {last}")
+        if attempt < attempts:
+            wait = backoff[min(attempt - 1, len(backoff) - 1)]
+            print(f"Quick Tunnel check attempt {attempt}/{attempts} hit a network error; "
+                  f"retrying in {wait}s", flush=True)
+            sleep(wait)
+    raise RuntimeError(f"Packaged Quick Tunnel failed after {attempts} attempts: {last}")
 
 
 def one_file(root, suffix, version):
@@ -63,13 +108,7 @@ def handshake(root, name):
 
     # Exercise the real bundled CLI, ephemeral TLS certificate, public route,
     # OAuth discovery, unauthorized rejection and authenticated MCP ping.
-    live = subprocess.run(
-        [str(launchers[0].resolve()), "host", "tunnel", "check-live"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        env=probe_env, cwd=root, timeout=720,
-    )
-    if live.returncode != 0 or "Quick Tunnel live smoke passed" not in live.stdout:
-        raise RuntimeError(f"Packaged Quick Tunnel failed: {live.stdout} {live.stderr}")
+    live = run_live_check(launchers[0].resolve(), probe_env, root)
     print(live.stdout.strip(), flush=True)
 
     # ADB mode is deliberately selected: initialize and ping do not call ADB.
