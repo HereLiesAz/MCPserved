@@ -1,6 +1,6 @@
 # centralized-by: HereLiesAz/workflows
 # central-source-path: .github/workflows/desktop.yml
-# central-source-sha256: ab07156400320bf4018c031ea72a3eb6fafcc847ef4c1827182a4b55f7f2dcf0
+# central-source-sha256: 418b6c2f614a30463c8c0fda4d76fc4141b59bf52beb3d7be348a862f9526a84
 # This file intentionally contains no repository secrets.
 # central-run-tracker: HereLiesAz/workflows
 name: Build Desktop Executables

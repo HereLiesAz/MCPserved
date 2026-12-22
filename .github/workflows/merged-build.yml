@@ -1,6 +1,6 @@
 # centralized-by: HereLiesAz/workflows
 # central-source-path: .github/workflows/merged-build.yml
-# central-source-sha256: 0cc51be75d8ccafb5aacadaed8069b46bc407d6d4b0d662387980e697db6200b
+# central-source-sha256: 755dcfecbecf0e0e7c6bd94c793ea39e4a064efed5c691f24e2d2488c4e38031
 # This file intentionally contains no repository secrets.
 # central-run-tracker: HereLiesAz/workflows
 name: Merged Build & Release
